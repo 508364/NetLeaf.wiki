@@ -28,6 +28,6 @@
 
 ## 外部链接 | External Links
 
-- [GitHub 仓库](https://github.com/solo-agent/NetLeaf)
-- [问题反馈](https://github.com/solo-agent/NetLeaf/issues)
-- [版本发布](https://github.com/solo-agent/NetLeaf/releases)
+- [GitHub 仓库](https://github.com/508364/NetLeaf)
+- [问题反馈](https://github.com/508364/NetLeaf/issues)
+- [版本发布](https://github.com/508364/NetLeaf/releases)
