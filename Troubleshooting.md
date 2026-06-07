@@ -1,172 +1,134 @@
-# 问题排查 | Troubleshooting
+# 问题排查
 
-常见问题与解决方案。
+## 常见问题
 
----
+### 1. 编译错误
 
-## 目录 | Table of Contents
+**问题**: 找不到编译器
 
-- [Windows 构建问题](#windows-构建问题)
-- [Linux 构建问题](#linux-构建问题)
-- [运行时问题](#运行时问题)
-- [性能问题](#性能问题)
-- [获取帮助](#获取帮助)
+**解决方案**:
+- Windows: 在 Visual Studio Developer Command Prompt 中运行
+- Linux: 安装 build-essential 和 cmake
 
----
-
-## Windows 构建问题
-
-### 错误：找不到 Visual Studio 生成器
-
-**问题：**
-```
-CMake Error: Could not find generator "Visual Studio 17 2022"
-```
-
-**解决方案：**
-确保安装了 Visual Studio 2022 并包含 "使用 C++ 的桌面开发" 工作负载。
-
----
-
-### 错误：端口被占用
-
-**问题：**
-```
-bind failed: Address already in use
-```
-
-**解决方案：**
-检查端口 8080 是否被其他程序占用：
-```powershell
-netstat -ano | findstr :8080
-```
-终止占用端口的进程或使用其他端口。
-
----
-
-### 警告：snprintf 格式警告
-
-**问题：**
-```
-warning C4476: "snprintf": 格式说明符中的类型字段字符 ";" 未知
-```
-
-**解决方案：**
-确保在嵌入 HTML/CSS 的字符串中正确转义百分号 `%` 为 `%%`。
-
----
-
-## Linux 构建问题
-
-### 错误：找不到 realpath
-
-**问题：**
-```
-error: implicit declaration of function 'realpath'
-```
-
-**解决方案：**
-确保在代码文件顶部定义 `_GNU_SOURCE`：
-```c
-#define _GNU_SOURCE
-#include <stdlib.h>
-```
-
----
-
-### 错误：缺少依赖
-
-**问题：**
-```
-fatal error: sys/socket.h: No such file or directory
-```
-
-**解决方案：**
-安装 build-essential：
 ```bash
-sudo apt install build-essential
+sudo apt install build-essential cmake
 ```
 
----
+### 2. 端口被占用
 
-### 警告：未使用的参数/变量
+**问题**: `bind: Address already in use`
 
-**问题：**
+**解决方案**:
+- 更换端口号
+- 关闭占用该端口的进程
+
+```bash
+# Linux/Mac
+lsof -i :8080
+kill -9 <PID>
+
+# Windows
+netstat -ano | findstr :8080
+taskkill /F /PID <PID>
 ```
-warning: unused parameter 'user_data'
-```
 
-**解决方案：**
-添加 `(void)` 显式忽略：
+### 3. 变量未替换
+
+**问题**: 页面显示 `{{<var>xxx</var>}}` 而不是实际值
+
+**解决方案**:
+- 确保使用 `nl_web_add_html_with_vars` 或 `nl_web_add_vue_with_vars`
+- 检查变量名是否匹配
+- 确保变量数组和值数组长度一致
+
+### 4. 编码问题
+
+**问题**: 中文显示乱码
+
+**解决方案**:
 ```c
-(void)user_data;
+// 设置响应编码为UTF-8
+nl_web_set_encoding(server, "UTF-8");
 ```
 
----
+### 5. 交叉编译失败
 
-## 运行时问题
+**问题**: 找不到交叉编译工具链
 
-### 服务器无法访问
+**解决方案**:
+```bash
+# 安装交叉编译工具链
+sudo apt install gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu
+```
 
-**检查清单：**
-1. 确认服务器正在运行
-2. 检查防火墙设置
-3. 确认监听地址是 `0.0.0.0` 或正确的网络接口
-4. 检查是否有其他程序占用了端口
+### 6. 内存泄漏
 
----
+**问题**: 长时间运行内存增长
 
-### WebSocket 连接失败
+**解决方案**:
+- 使用 `nl_web_destroy` 释放服务器资源
+- 使用 `nl_json_destroy` 释放JSON对象
 
-**可能原因：**
-- 路径不匹配
-- 缺少 Sec-WebSocket-Key
-- 网络代理干扰
+### 7. 日志不显示
 
----
+**问题**: 调试日志看不到输出
 
-### JSON 解析错误
+**解决方案**:
+```c
+// 设置日志级别为DEBUG
+nl_log_set_level(NL_LOG_DEBUG);
 
-**常见问题：**
-- 缺少引号
-- 尾随逗号
-- 注释（标准 JSON 不支持注释）
+// 或启用调试模式
+nl_debug_enable(1);
+```
 
----
+## 调试技巧
 
-## 性能问题
+### 启用调试模式
 
-### 高 CPU 使用率
+```c
+#include "netleaf.h"
 
-**优化建议：**
-1. 减少日志级别
-2. 使用连接池
-3. 启用 HTTP/2 多路复用
-4. 检查是否有死循环
+int main() {
+    // 启用调试模式
+    nl_debug_enable(1);
+    
+    // 创建服务器
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    // 启动服务器
+    nl_web_start(server);
+    
+    while (1) sleep(1);
+    return 0;
+}
+```
 
----
+### 自定义日志回调
 
-### 内存泄漏
+```c
+void my_log_callback(nl_log_level_t level, const char* msg, void* user_data) {
+    const char* levels[] = {"DEBUG", "INFO", "WARN", "ERROR"};
+    printf("[%s] %s\n", levels[level], msg);
+}
 
-**排查方法：**
-1. 确保所有 `nl_create_*` 都有对应的 `nl_destroy_*`
-2. 检查 JSON/TOML 对象是否正确释放
-3. 使用工具如 Valgrind (Linux) 或 Dr. Memory (Windows)
+int main() {
+    nl_log_set_callback(my_log_callback, NULL);
+    // ...
+}
+```
 
----
+## 支持
 
-## 获取帮助
+如果您遇到问题，请检查：
+1. 是否安装了必要的依赖
+2. 是否使用正确的构建命令
+3. 是否有足够的权限
 
-如果问题仍然存在：
+## 报告问题
 
-1. 查看项目 [GitHub Issues](https://github.com/solo-agent/NetLeaf/issues)
-2. 搜索是否有类似问题已解决
-3. 创建新 Issue 时请提供：
-   - 操作系统版本
-   - 编译器版本
-   - 完整的错误日志
-   - 最小可复现代码
-
----
-
-[返回主页](./Home)
+请提供以下信息：
+- 操作系统版本
+- 编译命令
+- 错误日志
+- 代码示例
