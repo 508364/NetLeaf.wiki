@@ -1,144 +1,118 @@
-# 快速入门 | Quickstart
+# 快速入门
 
-本指南将帮助您在 5 分钟内启动并运行 NetLeaf。
-
----
-
-## 前置条件 | Prerequisites
-
-| 平台 | 要求 |
-|------|------|
-| **Windows** | Visual Studio 2022, CMake 3.15+ |
-| **Linux** | GCC 8+, CMake 3.15+, Make |
-
----
-
-## 第一步：获取代码 | Step 1: Get the Code
-
-```bash
-git clone https://github.com/solo-agent/NetLeaf.git
-cd NetLeaf
-```
-
----
-
-## 第二步：构建 | Step 2: Build
+## 安装
 
 ### Windows
 
-```powershell
-# x64
-.\build_all_windows.bat
-
-# 或指定单个架构
-.\build.bat x64
+```cmd
+build.bat          // 默认x64
+build.bat x86      // 32位
+build.bat arm64    // ARM64
 ```
 
-### Linux
+### Linux/WSL
 
 ```bash
-chmod +x build_all_linux.sh
-./build_all_linux.sh
-
-# 或使用 WSL
-.\build_wsl.sh
+./build.sh         # 默认x64
+./build.sh x86     # 32位
+./build.sh arm     # ARM
+./build.sh arm64   # ARM64
 ```
 
-构建完成后，您将在 `build_<arch>/bin/Release/` 或 `build_wsl/bin/` 中找到编译好的库文件。
+### 全架构构建
 
----
+```bash
+# Linux - 自动检测可用交叉编译工具链
+./build_all_linux.sh
 
-## 第三步：运行示例 | Step 3: Run Examples
+# Windows
+build_all_windows.bat
+```
 
-### 基础 HTTP 服务器
+## 第一个示例
 
 ```c
-// examples/simple_server.c
 #include "netleaf.h"
 
 int main() {
-    // 创建监听 8080 端口的服务器
-    nl_server_t* server = nl_create_server(8080);
-    if (!server) {
-        printf("Failed to create server\n");
-        return 1;
-    }
-
-    // 添加路由
-    nl_add_get_route(server, "/", "text/html",
-        "<html><body>"
-        "<h1>Welcome to NetLeaf!</h1>"
-        "<p>Powered by NetLeaf 2.0.0</p>"
-        "</body></html>");
-
-    nl_add_get_route(server, "/api", "application/json",
-        "{\"message\":\"Hello from NetLeaf API\",\"version\":\"2.0.0\"}");
-
+    // 创建Web服务器
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    // 添加页面
+    nl_web_add_html(server, "/", "<h1>Hello NetLeaf!</h1>");
+    
     // 启动服务器
-    printf("Server started on http://localhost:8080\n");
-    nl_start_server(server);
-
+    nl_web_start(server);
+    
+    // 保持运行
+    while (1) {
+#ifdef _WIN32
+        Sleep(1000);
+#else
+        sleep(1);
+#endif
+    }
+    
     return 0;
 }
 ```
 
-### 编译并运行
+## 变量替换示例
 
-**Windows:**
-```powershell
-cd build_x64
-cmake --build . --config Release --target simple_server
-.\bin\Release\simple_server.exe
+```c
+#include "netleaf.h"
+
+int main() {
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    // 设置编码
+    nl_web_set_encoding(server, "UTF-8");
+    
+    // 定义变量
+    const char* vars[] = {"username", "age"};
+    const char* values[] = {"张三", "25"};
+    
+    // 添加带变量的页面
+    nl_web_add_html_with_vars(server, "/profile",
+        "<h1>欢迎, {{<var>username</var>}}</h1>\n"
+        "<p>年龄: {{<var>age</var>}}</p>",
+        vars, values, 2);
+    
+    nl_web_start(server);
+    
+    while (1) sleep(1);
+    return 0;
+}
 ```
 
-**Linux:**
-```bash
-cd build_wsl
-make simple_server
-./bin/simple_server
+## 输出结果
+
+用户访问 `/profile` 时看到的HTML：
+
+```html
+<h1>欢迎, 张三</h1>
+<p>年龄: 25</p>
 ```
 
----
+**注意**: 变量在服务器端已被硬编码替换，用户使用F12开发者工具看不到原始变量名。
 
-## 第四步：访问 Web UI | Step 4: Access the Web UI
+## Vue.js支持
 
-启动服务器后，访问以下地址查看内置的管理界面：
+```c
+#include "netleaf.h"
 
-- **HTTP UI**: http://localhost:8080/_netleaf
-- **WebSocket 测试**: http://localhost:8080/_netleaf/ws
-
-Web UI 提供：
-- 实时连接监控
-- API 测试控制台
-- 配置管理
-- 日志查看
-
----
-
-## 更多示例 | More Examples
-
-NetLeaf 提供了丰富的示例代码，位于 [examples](../examples/) 目录：
-
-| 示例 | 描述 |
-|------|------|
-| `simple_server.c` | TCP 回显服务器 |
-| `http_server.c` | 基础 HTTP 服务器 |
-| `http1_server.c` | HTTP/1.1 服务器 |
-| `http2_server.c` | HTTP/2 服务器 |
-| `http3_server.c` | HTTP/3 服务器 |
-| `tcp_server.c` | TCP 服务器 |
-| `example_all_features.c` | 所有功能演示 |
-| `example_basic_web.c` | Web UI 演示 |
-| `example_config.c` | 配置文件使用 |
-
----
-
-## 下一步 | Next Steps
-
-- 阅读 [API Reference](./API-Reference) 了解完整 API
-- 查看 [Features](./Features) 了解所有功能
-- 浏览 [Examples](./Examples) 获取更多代码示例
-
----
-
-[返回主页](./Home)
+int main() {
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    nl_web_add_vue(server, "/app", 
+        "<div>\n"
+        "  <h1>{{ message }}</h1>\n"
+        "  <button @click=\"count++\">点击: {{ count }}</button>\n"
+        "</div>");
+    
+    nl_web_start(server);
+    
+    while (1) sleep(1);
+    return 0;
+}
+```
