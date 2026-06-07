@@ -1,183 +1,114 @@
-# 功能介绍 | Features
+# 功能特性
 
-详细介绍 NetLeaf 2.0.0 的所有功能。
+## 核心功能
 
----
+### 1. 跨平台支持
 
-## 目录 | Table of Contents
+NetLeaf支持Windows和Linux平台，以及多种CPU架构(已验证)：
 
-- [HTTP 服务器](#http-服务器)
-- [WebSocket 支持](#websocket-支持)
-- [TCP/UDP 套接字](#tcpudp-套接字)
-- [JSON/TOML 解析](#jsontoml-解析)
-- [Web UI](#web-ui)
-- [配置管理](#配置管理)
-- [线程安全](#线程安全)
+| 平台 | 架构 | 状态 |
+|------|------|------|
+| Windows | x64 | ✅ |
+| Windows | x86 | ✅ |
+| Windows | ARM64 | ✅ |
+| Linux | amd64 | ✅ |
+| Linux | i386 | ✅ |
+| Linux | ARM | ✅ |
+| Linux | ARM64 | ✅ |
+| Linux | RISC-V 64 | ✅ |
+| Linux | PowerPC 64 LE | ✅ |
+| Linux | MIPS | ✅ |
+| Linux | s390x | ✅ |
 
----
+### 2. 协议支持
 
-## HTTP 服务器 | HTTP Server
+- **HTTP/1.1**: 完整支持
+- **HTTP/2**: 多路复用、头部压缩
+- **HTTP/3 (QUIC)**: 基于QUIC的下一代协议
+- **WebSocket**: 实时双向通信
+- **TCP/UDP**: 原始套接字支持
 
-### HTTP/1.1
+### 3. Web服务器功能
 
-- 完整的 HTTP/1.1 协议实现
-- 支持 GET、POST、PUT、DELETE、PATCH、HEAD、OPTIONS
-- 请求解析与响应生成
-- Keep-Alive 连接复用
-- Gzip/Deflate 压缩
-- 路由系统 (Routing)
-
-### HTTP/2
-
-- 多路复用 (Multiplexing)
-- 服务器推送 (Server Push)
-- 头部压缩 (HPACK)
-- 流优先级
-
-### HTTP/3
-
-- QUIC 传输协议
-- 0-RTT 握手
-- 连接迁移
-- 内置 TLS 加密
-
----
-
-## WebSocket 支持 | WebSocket Support
-
-- RFC 6455 标准兼容
-- 文本与二进制消息
-- 分片消息
-- Ping/Pong 心跳
-- 子协议协商
-- 事件驱动 API
+#### 3.1 内联网页支持
 
 ```c
-void on_message(nl_websocket_t* ws, const char* msg, size_t len, int is_text) {
-    printf("Received: %s\n", msg);
-    nl_ws_send(ws, "Hello!", 6, 1);
-}
+// 创建Web服务器
+nl_web_server_t* server = nl_web_create(8080);
 
-int main() {
-    nl_server_t* server = nl_create_server(8080);
-    nl_add_websocket(server, "/ws", on_message);
-    nl_start_server(server);
-    return 0;
-}
+// 添加HTML页面
+nl_web_add_html(server, "/", "<h1>Hello World</h1>");
+
+// 添加Vue页面
+nl_web_add_vue(server, "/app", "<p>{{ message }}</p>");
+
+// 启动服务器
+nl_web_start(server);
 ```
 
----
+#### 3.2 变量硬编码功能
 
-## TCP/UDP 套接字 | TCP/UDP Sockets
-
-### TCP
-
-- 异步 TCP 服务器
-- 异步 TCP 客户端
-- 连接池管理
-- 非阻塞 I/O
-
-### UDP
-
-- UDP 服务器与客户端
-- 数据包收发
-- 广播/多播支持
-
----
-
-## JSON/TOML 解析 | JSON/TOML Parsing
-
-### JSON
+**新增功能**: 服务器端变量替换，用户即使使用F12无法看到原始变量名。
 
 ```c
-// 解析 JSON
-nl_json_t* json = nl_json_parse("{\"key\":\"value\"}", NULL, NULL, NULL);
-const char* val = nl_json_get_string(json, "key");
-nl_json_free(json);
+const char* vars[] = {"username", "user_id"};
+const char* values[] = {"张三", "12345"};
+
+nl_web_add_html_with_vars(server, "/profile",
+    "<h1>欢迎, {{<var>username</var>}}</h1>\n"
+    "<p>用户ID: {{<var>user_id</var>}}</p>",
+    vars, values, 2);
 ```
 
-### TOML
+**输出到客户端**:
+```html
+<h1>欢迎, 张三</h1>
+<p>用户ID: 12345</p>
+```
+
+变量格式: `{{<var>变量名</var>}}`
+
+#### 3.3 编码设置
 
 ```c
-nl_toml_t* toml = nl_toml_parse_file("config.toml", NULL);
-int port = (int)nl_toml_get_int(toml, "server.port");
-nl_toml_free(toml);
+// 设置响应编码（默认为UTF-8）
+nl_web_set_encoding(server, "UTF-8");
 ```
 
----
+### 4. 预设UI组件
 
-## Web UI
+- **Counter**: 计数器组件
+- **Dashboard**: 数据面板
+- **Form**: 表单组件
+- **Todo**: 待办事项列表
+- **Chat**: 聊天界面
+- **Gallery**: 图片画廊
 
-### 功能
-
-- Vue.js 3 + Tailwind CSS
-- 响应式设计
-- 实时连接监控
-- API 测试控制台
-- 配置编辑器
-- 日志查看器
-
-### 访问地址
-
-- UI: http://localhost:8080/_netleaf
-- WebSocket 测试: http://localhost:8080/_netleaf/ws
-
----
-
-## 配置管理 | Configuration Management
-
-- TOML 配置文件
-- 运行时配置更新
-- 环境变量覆盖
-
-```toml
-# config.toml
-[server]
-port = 8080
-host = "0.0.0.0"
-
-[http]
-max_connections = 1000
-keep_alive = true
-```
-
----
-
-## 线程安全 | Thread Safety
-
-- 所有 API 线程安全
-- 互斥锁与原子操作
-- 线程池支持
-
----
-
-## 彩蛋功能 | Easter Eggs
-
-### 愚人节彩蛋 (April Fools' Day)
-
-NetLeaf 包含一个有趣的愚人节彩蛋！当启用彩蛋功能后，在4月1日访问 `/tea` 路径将返回 HTTP 418 "I'm a teapot" 响应。
+### 5. 日志系统
 
 ```c
-#include "netleaf.h"
+// 设置日志级别
+nl_log_set_level(NL_LOG_DEBUG);
 
-int main() {
-    nl_file_server_t* server = nl_file_server_create("./public", 8080);
-    nl_file_server_set_easter_egg(server, 1); // 启用彩蛋
-    nl_file_server_start(server);
-    return 0;
-}
+// 输出日志
+nl_log_debug("调试信息");
+nl_log_info("一般信息");
+nl_log_warn("警告信息");
+nl_log_error("错误信息");
+
+// 启用调试模式
+nl_debug_enable(1);
 ```
 
-**触发条件：**
-- 必须通过 `nl_file_server_set_easter_egg(server, 1)` 启用
-- 当前日期必须是4月1日
-- 访问路径必须是 `/tea`
+### 6. 数据解析
 
-**响应：**
-- HTTP 状态码: `418 I'm a teapot`
-- 自定义响应头: `X-Teapot: Yes, this is a teapot!`
-- 精美HTML页面展示茶壶动画
+- **JSON解析**: 完整的JSON支持
+- **TOML解析**: TOML配置文件支持
 
----
+## 安全特性
 
-[返回主页](./Home)
+- ✅ 空指针检查
+- ✅ 缓冲区溢出防护
+- ✅ 字符串格式化安全
+- ✅ 数组边界检查
+- ✅ 内存管理安全
