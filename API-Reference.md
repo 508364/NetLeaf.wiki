@@ -1,4 +1,4 @@
-# API参考
+# API参考|API Reference
 
 ## Web服务器API
 
@@ -114,3 +114,74 @@ typedef enum {
     NL_LOG_ERROR   // 错误信息
 } nl_log_level_t;
 ```
+
+## 系统信息API
+
+```c
+// 获取操作系统名称
+NL_API const char* nl_sys_info_get_os_name(void);
+
+// 获取系统架构
+NL_API const char* nl_sys_info_get_architecture(void);
+
+// 获取CPU型号
+NL_API const char* nl_sys_info_get_cpu_model(void);
+
+// 获取总内存（字节）
+NL_API int64_t nl_sys_info_get_total_ram(void);
+
+// 获取运行库版本
+NL_API const char* nl_sys_info_get_runtime_version(void);
+
+// 设置RAM进制
+// unit: NL_RAM_UNIT_DECIMAL(1000) 或 NL_RAM_UNIT_BINARY(1024)
+NL_API void nl_sys_info_set_ram_unit(int unit);
+
+// 清除缓存
+NL_API void nl_sys_info_clear_cache(void);
+```
+
+**RAM进制常量:**
+- `NL_RAM_UNIT_DECIMAL`: 1000进制（Linux默认）
+- `NL_RAM_UNIT_BINARY`: 1024进制（Windows默认）
+
+## 懒加载API
+
+```c
+// 全局启用/禁用懒加载
+NL_API void nl_lazy_enable(int enable);
+
+// 预加载指定模块
+NL_API void nl_lazy_preload_module(int module);
+
+// 停止指定模块并释放资源
+NL_API void nl_lazy_stop_module(int module);
+
+// 检查模块是否已加载
+NL_API int nl_lazy_is_module_loaded(int module);
+
+// 设置线程池大小（1-256）
+NL_API void nl_lazy_set_thread_count(int count);
+
+// 获取当前线程池大小
+NL_API int nl_lazy_get_thread_count(void);
+
+// 清除所有模块的缓存
+NL_API void nl_lazy_clear_all_cache(void);
+```
+
+**模块常量:**
+- `NL_LAZY_MODULE_HTTP` - HTTP服务器
+- `NL_LAZY_MODULE_WEBSOCKET` - WebSocket
+- `NL_LAZY_MODULE_TCP` - TCP通信
+- `NL_LAZY_MODULE_UDP` - UDP通信
+- `NL_LAZY_MODULE_TOML` - TOML解析
+- `NL_LAZY_MODULE_JSON` - JSON解析
+- `NL_LAZY_MODULE_SYSINFO` - 系统信息
+
+**模块状态:**
+- `NL_LAZY_STATUS_UNLOADED` - 未加载
+- `NL_LAZY_STATUS_LOADING` - 加载中
+- `NL_LAZY_STATUS_LOADED` - 已加载
+- `NL_LAZY_STATUS_STOPPING` - 停止中
+- `NL_LAZY_STATUS_STOPPED` - 已停止
