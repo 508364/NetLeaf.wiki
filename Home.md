@@ -1,4 +1,4 @@
-# NetLeaf v2.1.0
+# NetLeaf v2.1.5
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。
 
@@ -10,7 +10,6 @@
 - [API参考](API-Reference.md)
 - [示例代码](Examples.md)
 - [问题排查](Troubleshooting.md)
-- [贡献指南](Contributing.md)
 
 ## 主要特性
 
@@ -24,27 +23,37 @@
 - ✅ 变量硬编码（服务器端变量替换）
 - ✅ 自定义编码设置
 - ✅ 完整日志系统
+- ✅ 系统信息组件（懒加载）
+- ✅ 全局懒加载支持
+- ✅ 模块启停功能
+- ✅ 多线程优化
 
 ## 更新日志
 
-### v2.1.0 (2024-01-15)
+### v2.1.5
 
 **新增功能:**
-- 内联网页变量替换功能
-- 服务器端变量硬编码（用户F12看不到原始变量名）
-- `nl_web_set_encoding()` - 设置响应编码
-- `nl_web_add_html_with_vars()` - 带变量的HTML页面
-- `nl_web_add_vue_with_vars()` - 带变量的Vue页面
-- 自动检测交叉编译工具链
-- 增强的日志系统
+- `nl_sys_info_get_os_name()` - 获取操作系统名称
+- `nl_sys_info_get_architecture()` - 获取系统架构
+- `nl_sys_info_get_cpu_model()` - 获取CPU型号
+- `nl_sys_info_get_total_ram()` - 获取总内存
+- `nl_sys_info_get_runtime_version()` - 获取运行库版本
+- `nl_sys_info_set_ram_unit()` - 设置RAM进制（1000/1024）
+- `nl_lazy_enable()` - 全局启用/禁用懒加载
+- `nl_lazy_preload_module()` - 预加载指定模块
+- `nl_lazy_stop_module()` - 停止指定模块并释放资源
+- `nl_lazy_set_thread_count()` - 设置线程池大小
+- 全局懒加载支持（7个模块）
+- RAM进制配置（Linux默认1000，Windows默认1024）
+- 多线程优化（默认4线程，可配置1-256）
 
 **安全更新:**
-- 完善的空指针检查
-- 缓冲区溢出防护
-- 字符串格式化安全
+- `nl_web_stop_by_port()` 只能停止本库启动的端口
+
+## [旧版本](../CHANGELOG.md)
 
 ---
 
 **作者**: 508364  
-**版本**: 2.1.0  
+**版本**: 2.1.5  
 **许可**: MIT License
