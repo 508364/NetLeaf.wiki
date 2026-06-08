@@ -132,3 +132,64 @@ int main() {
     return 0;
 }
 ```
+
+## 7. 编码动态适配（v2.1.6新增）
+
+```c
+#include "netleaf.h"
+
+int main() {
+    // 创建服务器
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    // 启用自动编码协商（见人说人话，见鬼说鬼话）
+    nl_web_enable_auto_encoding(server, 1);
+    
+    // 设置回退编码（客户端未指定时使用）
+    nl_web_set_fallback_encoding(server, "UTF-8");
+    
+    // 添加页面（内部始终使用UTF-8）
+    nl_web_add_html(server, "/", "<h1>你好，世界！</h1>");
+    
+    // 添加JSON响应（自动转码）
+    nl_web_add_json(server, "/api/data", "{\"message\": \"你好世界\"}");
+    
+    // 服务器会自动根据客户端Accept-Charset头转换编码
+    // 例如：GBK客户端会收到GBK编码的响应
+    
+    while (1) {
+#ifdef _WIN32
+        Sleep(1000);
+#else
+        sleep(1);
+#endif
+    }
+    return 0;
+}
+```
+
+## 8. 编码转换
+
+```c
+#include "netleaf.h"
+#include <stdio.h>
+
+int main() {
+    const char* utf8_str = "你好世界";
+    
+    // UTF-8转GBK
+    char* gbk_str = nl_encoding_convert(utf8_str, strlen(utf8_str), "UTF-8", "GBK");
+    printf("GBK: %s\n", gbk_str);
+    free(gbk_str);
+    
+    // 自动检测编码
+    const char* detected = nl_encoding_detect(utf8_str, strlen(utf8_str));
+    printf("检测到编码: %s\n", detected);
+    
+    // 获取系统默认编码
+    const char* sys_enc = nl_encoding_get_system_default();
+    printf("系统默认编码: %s\n", sys_enc);
+    
+    return 0;
+}
+```
