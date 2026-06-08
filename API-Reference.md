@@ -185,3 +185,52 @@ NL_API void nl_lazy_clear_all_cache(void);
 - `NL_LAZY_STATUS_LOADED` - 已加载
 - `NL_LAZY_STATUS_STOPPING` - 停止中
 - `NL_LAZY_STATUS_STOPPED` - 已停止
+
+## 编码动态适配API（v2.1.6新增）
+
+```c
+// 启用/禁用自动编码协商
+NL_API void nl_web_enable_auto_encoding(nl_web_server_t* server, int enable);
+
+// 检查是否启用自动编码
+NL_API int nl_web_is_auto_encoding_enabled(nl_web_server_t* server);
+
+// 设置回退编码（客户端未指定时使用）
+NL_API void nl_web_set_fallback_encoding(nl_web_server_t* server, const char* encoding);
+
+// 获取协商后的编码
+NL_API const char* nl_web_get_negotiated_encoding(nl_web_server_t* server);
+
+// 编码转换（双向转换）
+// 返回分配的缓冲区，调用者需要free
+NL_API char* nl_encoding_convert(const char* input, size_t input_len, 
+                                 const char* source_encoding, const char* target_encoding);
+
+// 自动检测字符串编码
+NL_API const char* nl_encoding_detect(const char* input, size_t input_len);
+
+// 获取系统默认编码
+NL_API const char* nl_encoding_get_system_default(void);
+```
+
+**支持的编码常量:**
+- `NL_ENCODING_UTF8` - UTF-8
+- `NL_ENCODING_GBK` - GBK
+- `NL_ENCODING_GB2312` - GB2312
+- `NL_ENCODING_GB18030` - GB18030
+- `NL_ENCODING_ISO8859_1` - ISO-8859-1
+- `NL_ENCODING_US_ASCII` - US-ASCII
+- `NL_ENCODING_UTF16` - UTF-16
+- `NL_ENCODING_BIG5` - Big5
+
+**全场景支持:**
+- ✅ 控制台输出
+- ✅ Web响应
+- ✅ HTML页面
+- ✅ Vue组件
+- ✅ JSON响应
+- ✅ TOML响应
+
+**性能优化特性:**
+- ✅ 懒加载机制：功能拉起使用后自动下线，减少内存占用
+- ✅ 智能优化：仅对非ASCII字符进行转码，减少性能开销
