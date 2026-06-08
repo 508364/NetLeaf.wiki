@@ -1,4 +1,4 @@
-# 功能特性
+# 功能特性|Features
 
 ## 核心功能
 
@@ -105,6 +105,81 @@ nl_debug_enable(1);
 - **JSON解析**: 完整的JSON支持
 - **TOML解析**: TOML配置文件支持
 
+### 7. 系统信息组件（懒加载）
+
+获取非敏感的系统信息，采用懒加载机制。
+
+```c
+#include "netleaf.h"
+
+int main() {
+    // 获取系统信息（首次调用时懒加载）
+    const char* os_name = nl_sys_info_get_os_name();
+    const char* arch = nl_sys_info_get_architecture();
+    const char* cpu = nl_sys_info_get_cpu_model();
+    int64_t ram = nl_sys_info_get_total_ram();
+    const char* runtime = nl_sys_info_get_runtime_version();
+    
+    printf("OS: %s\n", os_name);
+    printf("Architecture: %s\n", arch);
+    printf("CPU: %s\n", cpu);
+    printf("Total RAM: %lld bytes\n", (long long)ram);
+    printf("Runtime: %s\n", runtime);
+    
+    return 0;
+}
+```
+
+**RAM进制配置:**
+- `NL_RAM_UNIT_DECIMAL (1000)`: Linux默认，符合SI标准
+- `NL_RAM_UNIT_BINARY (1024)`: Windows默认，传统二进制
+
+### 8. 全局懒加载
+
+所有组件支持懒加载机制，仅在首次使用时加载。
+
+```c
+#include "netleaf.h"
+
+int main() {
+    // 预加载特定模块
+    nl_lazy_preload_module(NL_LAZY_MODULE_HTTP);
+    
+    // 检查模块状态
+    if (nl_lazy_is_module_loaded(NL_LAZY_MODULE_HTTP)) {
+        printf("HTTP模块已加载\n");
+    }
+    
+    // 停止模块释放资源
+    nl_lazy_stop_module(NL_LAZY_MODULE_HTTP);
+    
+    return 0;
+}
+```
+
+**支持懒加载的模块:**
+- `NL_LAZY_MODULE_HTTP` - HTTP服务器
+- `NL_LAZY_MODULE_WEBSOCKET` - WebSocket
+- `NL_LAZY_MODULE_TCP` - TCP通信
+- `NL_LAZY_MODULE_UDP` - UDP通信
+- `NL_LAZY_MODULE_TOML` - TOML解析
+- `NL_LAZY_MODULE_JSON` - JSON解析
+- `NL_LAZY_MODULE_SYSINFO` - 系统信息
+
+### 9. 多线程优化
+
+```c
+// 设置线程池大小（1-256）
+nl_lazy_set_thread_count(8);
+
+// 获取当前线程池大小
+int threads = nl_lazy_get_thread_count();
+```
+
+**线程池建议:**
+- **IO密集型**: 推荐设置较大线程数（如CPU核心数的2倍）
+- **CPU密集型**: 推荐设置为CPU核心数
+
 ## 安全特性
 
 - ✅ 空指针检查
@@ -112,3 +187,4 @@ nl_debug_enable(1);
 - ✅ 字符串格式化安全
 - ✅ 数组边界检查
 - ✅ 内存管理安全
+- ✅ 只能停止本库启动的端口
