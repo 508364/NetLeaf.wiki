@@ -33,7 +33,7 @@ NetLeaf支持Windows和Linux平台，以及多种CPU架构(已验证)：
 #### 3.1 内联网页支持
 
 ```c
-// 创建Web服务器
+// 创建Web服务器（自动启动）
 nl_web_server_t* server = nl_web_create(8080);
 
 // 添加HTML页面
@@ -42,8 +42,7 @@ nl_web_add_html(server, "/", "<h1>Hello World</h1>");
 // 添加Vue页面
 nl_web_add_vue(server, "/app", "<p>{{ message }}</p>");
 
-// 启动服务器
-nl_web_start(server);
+// 服务器已自动启动，无需调用 nl_web_start()
 ```
 
 #### 3.2 变量硬编码功能
@@ -179,6 +178,75 @@ int threads = nl_lazy_get_thread_count();
 **线程池建议:**
 - **IO密集型**: 推荐设置较大线程数（如CPU核心数的2倍）
 - **CPU密集型**: 推荐设置为CPU核心数
+
+### 10. 编码动态适配（v2.1.6新增）
+
+实现"见人说人话，见鬼说鬼话"的智能编码协商机制。
+
+```c
+#include "netleaf.h"
+
+int main() {
+    // 创建服务器
+    nl_web_server_t* server = nl_web_create(8080);
+    
+    // 启用自动编码协商
+    nl_web_enable_auto_encoding(server, 1);
+    
+    // 设置回退编码（当客户端未指定时使用）
+    nl_web_set_fallback_encoding(server, "UTF-8");
+    
+    // 添加页面（内部始终使用UTF-8）
+    nl_web_add_html(server, "/", "<h1>你好，世界！</h1>");
+    
+    // 添加JSON响应（自动转码）
+    nl_web_add_json(server, "/api/data", "{\"message\": \"你好世界\"}");
+    
+    // 服务器会自动根据客户端Accept-Charset头转换编码
+    
+    return 0;
+}
+```
+
+**编码转换API:**
+```c
+// 编码转换（双向转换）
+char* gbk_output = nl_encoding_convert(utf8_string, strlen(utf8_string), 
+                                        "UTF-8", "GBK");
+
+// 自动检测编码
+const char* detected = nl_encoding_detect(data, data_len);
+
+// 获取系统默认编码
+const char* sys_enc = nl_encoding_get_system_default();
+```
+
+**支持的编码:**
+- UTF-8
+- GBK
+- GB2312
+- GB18030
+- Big5
+- ISO-8859-1
+- US-ASCII
+- UTF-16
+
+**全场景支持:**
+- ✅ 控制台输出
+- ✅ Web响应
+- ✅ HTML页面
+- ✅ Vue组件
+- ✅ JSON响应
+- ✅ TOML响应
+
+**特性:**
+- ✅ 自动解析Accept-Charset请求头
+- ✅ 运行时自动转码
+- ✅ 双向编码转换
+- ✅ 跨平台支持（Windows/Linux）
+- ✅ 编码自动检测
+- ✅ 懒加载机制：功能拉起使用后自动下线，减少内存占用
+- ✅ 智能优化：仅对非ASCII字符进行转码，减少性能开销
 
 ## 安全特性
 
