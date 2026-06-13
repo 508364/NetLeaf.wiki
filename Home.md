@@ -1,4 +1,4 @@
-# NetLeaf v2.1.6
+# NetLeaf v2.2.0
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。
 
@@ -11,9 +11,15 @@
 - [示例代码](Examples.md)
 - [问题排查](Troubleshooting.md)
 
+## 附加模块
+
+- [Auto-complete](Auto-complete.md) - 自动补全charset和Vue引入
+- [Auto-route](Auto-route.md) - 自动路由建议
+- [ErrorPage](ErrorPage.md) - 自定义错误页面模板
+
 ## 主要特性
 
-- ✅ 跨平台支持（Windows/Linux）
+- ✅ 跨平台支持（Windows/Linux/macOS）
 - ✅ 多架构支持（x86, x64, ARM, ARM64, RISC-V, etc.）
 - ✅ HTTP/1.1 + HTTP/2 + HTTP/3 (QUIC)
 - ✅ TCP + UDP 套接字
@@ -30,10 +36,41 @@
 
 ## 更新日志
 
+### v2.2.0
+
+**新增功能 - macOS平台支持:**
+- 完整的macOS实现（kqueue事件机制）
+- iconv编码转换
+- pthread懒加载机制
+- sysctl系统信息获取
+
+**新增功能 - Auto-complete模块:**
+- 自动补全HTML中缺失的charset和viewport标签
+- 自动检测Vue代码并添加CDN引用
+- 支持灵活的启用/禁用方式
+- 支持单独控制charset和Vue功能
+
+**新增功能 - Auto-route模块:**
+- 智能路由匹配（Levenshtein距离算法）
+- 多策略评分（路径段匹配、前缀共有、段数相同）
+- 404时自动给出路由建议
+- 支持通配符模式匹配
+
+**新增功能 - ErrorPage模块:**
+- 自定义错误页面模板
+- 强制预留变量区域
+- 支持条件块
+- 可与Auto-route联动显示路由建议
+
+**构建系统更新:**
+- CMake选项: `BUILD_AUTOCOMPLETE`, `BUILD_AUTOROUTE`, `BUILD_ERRORPAGE`
+- 所有附加模块默认一起构建，共用主库版本号
+- macOS交叉编译toolchain支持
+
 ### v2.1.6
 
 **新增功能 - 编码动态适配:**
-- `nl_web_enable_auto_encoding()` - 启用自动编码协商（见人说人话，见鬼说鬼话）
+- `nl_web_enable_auto_encoding()` - 启用自动编码协商
 - `nl_encoding_convert()` - 编码转换函数
 - `nl_encoding_detect()` - 自动检测字符串编码
 - `nl_encoding_get_system_default()` - 获取系统默认编码
@@ -81,5 +118,5 @@
 ---
 
 **作者**: 508364  
-**版本**: 2.1.6  
+**版本**: 2.2.0  
 **许可**: MIT License

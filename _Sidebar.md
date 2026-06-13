@@ -14,13 +14,19 @@
 - [问题排查](Troubleshooting)
 - [贡献指南](Contributing)
 
+## 附加模块 | Modules
+
+- [Auto-complete](Auto-complete) - 自动补全charset和Vue引入
+- [Auto-route](Auto-route) - 自动路由建议
+- [ErrorPage](ErrorPage) - 自定义错误页面模板
+
 ---
 
 ## 关于 | About
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.0.0
+**版本**: 2.2.0
 
 **许可**: MIT License
 
@@ -29,5 +35,6 @@
 ## 外部链接 | External Links
 
 - [GitHub 仓库](https://github.com/508364/NetLeaf)
+- [GitHub Wiki](https://github.com/508364/NetLeaf/wiki)
 - [问题反馈](https://github.com/508364/NetLeaf/issues)
 - [版本发布](https://github.com/508364/NetLeaf/releases)
