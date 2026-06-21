@@ -19,6 +19,9 @@
 - [Auto-complete](Auto-complete) - 自动补全charset和Vue引入
 - [Auto-route](Auto-route) - 自动路由建议
 - [ErrorPage](ErrorPage) - 自定义错误页面模板
+- [IPC](IPC) - 进程间通讯服务
+- [LinkAgg](LinkAgg) - 同端口链路聚合
+- [Lang](Lang) - 多语言错误消息
 
 ---
 
@@ -26,7 +29,7 @@
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.2.0
+**版本**: 2.2.1
 
 **许可**: MIT License
 

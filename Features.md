@@ -256,3 +256,139 @@ const char* sys_enc = nl_encoding_get_system_default();
 - ✅ 数组边界检查
 - ✅ 内存管理安全
 - ✅ 只能停止本库启动的端口
+
+## 附加模块 (v2.2.x)
+
+NetLeaf支持多个独立可拆卸模块，与主库共用版本号。
+
+### Auto-complete (netleaf_autocomplete)
+
+**功能**: 自动补全charset标签和自动引入Vue库
+
+**特性**:
+- Charset自动补全：根据统一编码格式添加 `<meta charset>` 和 `<meta name="viewport">`
+- Vue自动引用：检测Vue代码但无引用时自动从CDN引入
+- 灵活启用方式：支持 `true/false`, `on/off`, `yes/no`, `1/0`
+- 单独控制：charset和Vue功能可独立启用/禁用
+
+**平台**: Windows/Linux/macOS
+
+### Auto-route (netleaf_autoroute)
+
+**功能**: 404时自动查找相近端点并在错误页面提示
+
+**特性**:
+- Levenshtein距离算法计算路径相似度
+- 多策略评分：路径段匹配、前缀共有、段数相同
+- 通配符支持：`*` 和 `**`
+
+**平台**: Windows/Linux/macOS
+
+### ErrorPage (netleaf_errorpage)
+
+**功能**: 支持自定义错误页面模板，强制预留变量区域
+
+**特性**:
+- 独立standalone模块，其他模块不可使用其功能
+- 模板必须预留变量：`{{ERROR_CODE}}`, `{{ERROR_MESSAGE}}`, `{{REQUESTED_PATH}}`, `{{SERVER_VERSION}}`, `{{TIMESTAMP}}`
+- 支持 `{{#if SUGGESTION}}` 条件块
+- 可与Auto-route联动显示路由建议
+
+**平台**: Windows/Linux/macOS
+
+### IPC (netleaf_ipc) - v2.2.1新增
+
+**功能**: 进程间通讯服务
+
+**特性**:
+- Windows: Named Pipe
+- Linux: Unix Domain Socket
+- 支持服务端监听和客户端连接
+- 跨进程数据传输
+- 线程安全设计
+
+**平台**: Windows/Linux
+
+### Link Aggregation (netleaf_linkagg) - v2.2.1新增
+
+**功能**: 同端口链路聚合，将请求转发到多个后端
+
+**特性**:
+- 单端口监听
+- 负载均衡策略: Round Robin, Random, Least Connections, Weighted Round Robin
+- 支持 HTTP 和 IPC 后端
+- 同端口路由聚合
+
+**平台**: Windows/Linux
+
+## 统一模块接口 (v2.2.1)
+
+所有独立模块通过统一接口进行管理：
+
+```c
+typedef struct nl_module_info {
+    nl_module_type_t type;
+    const char* name;
+    const char* version;
+    uint32_t capabilities;
+    nl_module_status_t status;
+    int platform_windows;
+    int platform_linux;
+    int platform_macos;
+    int (*init)(void);
+    void (*shutdown)(void);
+    int (*is_available)(void);
+    const char* (*get_version)(void);
+    const char* description;
+    const char* author;
+    struct nl_module_info* next;
+} nl_module_info_t;
+```
+
+**模块管理API**:
+- `nl_module_register()` - 注册模块
+- `nl_module_unregister()` - 注销模块
+- `nl_module_find()` - 查找模块
+- `nl_module_get_all()` - 获取所有模块列表
+- `nl_module_init_all()` - 初始化所有模块
+- `nl_module_shutdown_all()` - 关闭所有模块
+
+### Lang (netleaf_lang) - 多语言错误消息
+
+**功能**: 提供统一的多语言错误消息翻译功能
+
+**特性**:
+- 中英文错误消息支持
+- 所有 NetLeaf 库的错误码统一翻译
+- 简单易用的 API
+- 运行时语言切换
+
+**API 示例**:
+```c
+#include "netleaf_lang.h"
+
+// 设置语言为中文
+nl_lang_set(NL_LANG_ZH);
+
+// 获取 LinkAgg 错误消息
+const char* msg = nl_lang_get_error(NL_LIB_LINKAGG, -9);
+// 输出: "不接入，ID被占用"
+
+// 设置语言为英文
+nl_lang_set(NL_LANG_EN);
+msg = nl_lang_get_error(NL_LIB_LINKAGG, -9);
+// 输出: "ID already in use, not connected"
+```
+
+**平台**: Windows/Linux/macOS
+
+**库标识符**:
+| 库 | 标识符 |
+|----|--------|
+| Core | `NL_LIB_CORE` (0x0000) |
+| IPC | `NL_LIB_IPC` (0x0001) |
+| LinkAgg | `NL_LIB_LINKAGG` (0x0002) |
+| Auto-route | `NL_LIB_AUTOROUTE` (0x0003) |
+| Auto-complete | `NL_LIB_AUTOCOMPLETE` (0x0004) |
+| ErrorPage | `NL_LIB_ERRORPAGE` (0x0005) |
+| Lang | `NL_LIB_LANG` (0x0006) |

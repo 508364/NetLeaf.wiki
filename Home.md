@@ -1,4 +1,4 @@
-# NetLeaf v2.2.0
+# NetLeaf v2.2.1
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。
 
@@ -16,6 +16,9 @@
 - [Auto-complete](Auto-complete.md) - 自动补全charset和Vue引入
 - [Auto-route](Auto-route.md) - 自动路由建议
 - [ErrorPage](ErrorPage.md) - 自定义错误页面模板
+- [IPC](IPC.md) - 进程间通讯服务 (v2.2.1)
+- [LinkAgg](LinkAgg.md) - 同端口链路聚合 (v2.2.1)
+- [Lang](Lang.md) - 多语言错误消息 (v2.2.1)
 
 ## 主要特性
 
@@ -33,8 +36,63 @@
 - ✅ 全局懒加载支持
 - ✅ 模块启停功能
 - ✅ 多线程优化
+- ✅ IPC通讯服务（Windows Named Pipe/Linux Unix Domain Socket）
+- ✅ 同端口链路聚合（负载均衡）
+- ✅ 统一模块接口
+- ✅ 多语言错误消息（无限语言支持）
+- ✅ ASan内存检测支持
 
 ## 更新日志
+
+### v2.2.1
+
+**新增功能 - IPC通讯服务:**
+- Windows Named Pipe 支持
+- Linux Unix Domain Socket 支持
+- 服务端监听和客户端连接
+- 跨进程数据传输
+- 线程安全设计
+
+**新增功能 - 同端口链路聚合:**
+- 单端口监听，多后端转发
+- 负载均衡策略: Round Robin, Random, Least Connections, Weighted Round Robin
+- 支持 HTTP 和 IPC 后端
+- 同端口路由聚合
+
+**统一模块接口:**
+- 模块信息结构 `nl_module_info_t`
+- 模块注册/注销 API
+- 模块版本、能力、平台支持查询
+- 统一的模块管理 API
+
+**多语言错误消息 (netleaf_lang):**
+- 无限语言支持（en_us, zh_cn, ja_jp, ko_kr 等）
+- 语言代码格式强制 `xx_xx`（忽略大小写）
+- 分开注册语言和错误消息
+- 自定义语言代码和错误码注册
+- 多文件支持（一个库多个语言文件）
+- 多库共享文件（需显示声明）
+- 错误码重复检测
+- 异步加载支持
+- 跨平台：Windows / Linux / macOS
+
+**Bug修复:**
+- 修复边缘触发 epoll 循环读取问题
+- 修复 socket 双重关闭问题
+- 修复内存泄漏问题
+- 修复缓冲区溢出问题
+- 修复线程安全问题
+
+**性能优化:**
+- 启用 LTO 链接时优化
+- qsort 替换 bubble sort
+- 移除 usleep(100ms) 忙等待，改用 poll
+- 添加安全加固编译标志
+- 构建系统优化（OBJECT库避免重复编译）
+
+**构建系统更新:**
+- CMake选项: `BUILD_IPC`, `BUILD_LINKAGG`
+- ASan支持: `BUILD_ASAN`
 
 ### v2.2.0
 
@@ -118,5 +176,5 @@
 ---
 
 **作者**: 508364  
-**版本**: 2.2.0  
+**版本**: 2.2.1  
 **许可**: MIT License

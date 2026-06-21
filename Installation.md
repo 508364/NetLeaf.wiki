@@ -8,6 +8,7 @@
 
 - [Windows 安装](#windows-安装)
 - [Linux 安装](#linux-安装)
+- [macOS 安装](#macos-安装)
 - [集成到项目](#集成到项目)
 - [验证安装](#验证安装)
 
@@ -124,6 +125,57 @@ make -j$(nproc)
 
 ---
 
+## macOS 安装
+
+### 系统要求 | System Requirements
+
+- **操作系统**: macOS 10.15+ (Catalina or later)
+- **编译器**: Xcode 12+ 或 osxcross (交叉编译)
+- **构建工具**: CMake 3.15+
+- **架构支持**: x64, ARM64 (Apple Silicon)
+
+### 安装步骤 | Installation Steps
+
+#### 方式一：使用 osxcross 交叉编译 (推荐)
+
+在 Linux/WSL 环境下使用 osxcross 工具链进行交叉编译：
+
+```bash
+# 确保 osxcross 已安装
+# 参考: https://github.com/tpoechtrager/osxcross
+
+# 构建所有 macOS 架构
+chmod +x build_macos.sh
+./build_macos.sh
+```
+
+#### 方式二：直接在 macOS 上构建
+
+```bash
+# 安装 Xcode 命令行工具
+xcode-select --install
+
+# 安装 Homebrew (如果未安装)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# 安装 CMake
+brew install cmake
+
+# 构建项目
+mkdir build_macos
+cd build_macos
+cmake ..
+make -j$(sysctl -n hw.ncpu)
+```
+
+### 注意事项 | Notes
+
+- **IPC 模块**: 在 macOS 上不可用
+- **LinkAgg 模块**: 在 macOS 上不可用（依赖 IPC）
+- **其他模块**: 完全支持
+
+---
+
 ## 集成到项目 | Integrate into Your Project
 
 ### 使用 CMake (推荐)
@@ -150,6 +202,8 @@ target_link_libraries(your_target PRIVATE netleaf_shared)
 | Windows x86 | `include/` | `build_x86/lib/Release/netleaf.lib` |
 | Windows ARM64 | `include/` | `build_arm64/lib/Release/netleaf.lib` |
 | Linux x64 | `include/` | `build_wsl/lib/libnetleaf.a` |
+| macOS x64 | `include/` | `build_macos_x64/lib/libnetleaf.a` |
+| macOS ARM64 | `include/` | `build_macos_arm64/lib/libnetleaf.a` |
 
 ---
 
@@ -166,6 +220,10 @@ cd build_x64
 
 # Linux
 cd build_wsl
+./bin/simple_server
+
+# macOS
+cd build_macos_x64
 ./bin/simple_server
 ```
 
