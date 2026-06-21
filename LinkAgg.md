@@ -66,7 +66,7 @@ nl_linkagg_set_port_id(la, "api.users.");    // ❌ 不能以点号结尾
 
 #### ID 冲突检测
 
-**同一进程内，同一端口的 ID 必须唯一。**
+**同一进程内，同一端口的 ID 必须唯一**
 
 ```c
 nl_linkagg_t* la = nl_linkagg_create(8080);
