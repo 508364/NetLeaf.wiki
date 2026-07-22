@@ -31,6 +31,81 @@ NL_API void nl_web_add_vue(nl_web_server_t* server, const char* path, const char
 NL_API void nl_web_add_json(nl_web_server_t* server, const char* path, const char* json);
 ```
 
+### 文件热加载（v2.2.2新增）
+
+支持从外部文件加载内容，每次请求时重新读取文件，实现实时更新。
+
+```c
+// 从文件加载HTML（热更新）
+NL_API int nl_web_add_html_file(nl_web_server_t* server, const char* path, const char* file_path);
+
+// 从文件加载Vue（热更新）
+NL_API int nl_web_add_vue_file(nl_web_server_t* server, const char* path, const char* file_path);
+
+// 从文件加载JSON（热更新）
+NL_API int nl_web_add_json_file(nl_web_server_t* server, const char* path, const char* file_path);
+```
+
+**返回值**：
+- `NL_OK (0)` - 成功
+- `NL_EINVAL (-1)` - 参数无效
+- `NL_EFILE (-2)` - 文件不存在
+- `NL_ENOMEM (-3)` - 内存分配失败
+
+**使用示例**：
+```c
+nl_web_server_t* server = nl_web_create(8080);
+nl_web_add_html_file(server, "/", "index.html");  // 修改index.html后刷新页面立即生效
+nl_web_add_vue_file(server, "/app", "app.vue");
+nl_web_add_json_file(server, "/data", "data.json");
+```
+
+### HTTP重定向（v2.2.2新增）
+
+支持配置临时重定向（302）和永久重定向（301），可在运行时切换。
+
+```c
+// 添加重定向（默认使用服务器当前设置的重定向类型）
+NL_API void nl_web_add_redirect(nl_web_server_t* server, const char* path, const char* target_url);
+
+// 添加重定向（显式函数名）
+NL_API void nl_web_add_redirect_302(nl_web_server_t* server, const char* path, const char* target_url);
+
+// 设置重定向类型（运行时切换301/302）
+typedef enum {
+    NL_REDIRECT_TEMPORARY = 302,   // 302 Found (临时重定向)
+    NL_REDIRECT_PERMANENT = 301    // 301 Moved Permanently (永久重定向)
+} nl_redirect_type_t;
+
+NL_API void nl_web_set_redirect_type(nl_web_server_t* server, nl_redirect_type_t type);
+NL_API nl_redirect_type_t nl_web_get_redirect_type(nl_web_server_t* server);
+```
+
+**使用示例**：
+```c
+nl_web_server_t* server = nl_web_create(8080);
+
+// 默认302临时重定向
+nl_web_add_redirect(server, "/old", "/new");
+nl_web_add_redirect(server, "/google", "https://google.com");
+
+// 运行时切换为301永久重定向
+nl_web_set_redirect_type(server, NL_REDIRECT_PERMANENT);
+nl_web_add_redirect(server, "/moved", "/new-location");
+
+// 查询当前重定向类型
+nl_redirect_type_t current = nl_web_get_redirect_type(server);
+```
+
+### 智能检测（v2.2.2新增）
+
+`nl_web_add_html`、`nl_web_add_vue`、`nl_web_add_json` 函数会自动检测内容类型：
+1. **URL** (`http://`/`https://`) → 自动创建重定向路由
+2. **文件路径** → 自动创建热更新路由
+3. **静态内容** → 直接作为内联内容处理
+
+无需额外调用，原有API即可实现智能路由。
+
 ### 变量替换页面（新增）
 
 ```c
@@ -65,6 +140,58 @@ NL_API void nl_web_add_form(nl_web_server_t* server, const char* path, const cha
 NL_API void nl_web_add_todo(nl_web_server_t* server, const char* path, const char* title);
 NL_API void nl_web_add_chat(nl_web_server_t* server, const char* path, const char* title);
 NL_API void nl_web_add_gallery(nl_web_server_t* server, const char* path, const char* title, const char** image_urls, int count);
+```
+
+### 运行时动态路由管理（v2.2.2新增）
+
+在服务器运行期间动态添加、移除、查询和更新路由。
+
+```c
+// 添加静态内容路由（运行时动态添加）
+NL_API int nl_web_add_route(nl_web_server_t* server, const char* path, const char* content, const char* content_type);
+
+// 移除指定路径的路由
+NL_API int nl_web_remove_route(nl_web_server_t* server, const char* path);
+
+// 获取当前路由数量
+NL_API int nl_web_get_route_count(nl_web_server_t* server);
+
+// 列出所有路由路径
+// paths: 预分配的字符串数组，每个元素至少 256 字节
+// max_paths: 最大路径数
+NL_API int nl_web_list_routes(nl_web_server_t* server, char** paths, int max_paths);
+
+// 更新路由内容（仅支持静态内容类型路由）
+NL_API int nl_web_update_route(nl_web_server_t* server, const char* path, const char* content, const char* content_type);
+```
+
+**返回值：**
+- `NL_OK (0)` - 成功
+- `NL_EINVAL (-1)` - 参数无效
+- `NL_ENOENT (-2)` - 路由未找到
+- `NL_ENOMEM (-3)` - 内存分配失败
+- `NL_ERROR (-4)` - 内部错误
+
+**使用示例：**
+```c
+nl_web_server_t* server = nl_web_create(8080);
+
+// 运行时添加路由
+nl_web_add_route(server, "/api/status", "{\"status\":\"ok\"}", "application/json");
+
+// 查询路由数量
+int count = nl_web_get_route_count(server);
+
+// 列出所有路由
+char* paths[32];
+for (int i = 0; i < 32; i++) paths[i] = (char*)calloc(256, 1);
+int n = nl_web_list_routes(server, paths, 32);
+
+// 更新路由内容
+nl_web_update_route(server, "/api/status", "{\"status\":\"maintenance\"}", "application/json");
+
+// 移除路由
+nl_web_remove_route(server, "/old-path");
 ```
 
 ### 快捷函数

@@ -1,4 +1,4 @@
-# NetLeaf v2.2.1
+# NetLeaf v2.2.2
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。
 
@@ -10,15 +10,18 @@
 - [API参考](API-Reference.md)
 - [示例代码](Examples.md)
 - [问题排查](Troubleshooting.md)
+- [扩展库开发](Extension.md) - 第三方扩展库开发指南
 
 ## 附加模块
 
 - [Auto-complete](Auto-complete.md) - 自动补全charset和Vue引入
 - [Auto-route](Auto-route.md) - 自动路由建议
 - [ErrorPage](ErrorPage.md) - 自定义错误页面模板
-- [IPC](IPC.md) - 进程间通讯服务 (v2.2.1)
-- [LinkAgg](LinkAgg.md) - 同端口链路聚合 (v2.2.1)
-- [Lang](Lang.md) - 多语言错误消息 (v2.2.1)
+- [IPC](IPC.md) - 进程间通讯服务
+- [LinkAgg](LinkAgg.md) - 同端口链路聚合
+- [Lang](Lang.md) - 多语言错误消息
+- [Vue](Vue.md) - Vue.js后端支持
+- [Extension](Extension.md) - 扩展库开发指南
 
 ## 主要特性
 
@@ -41,6 +44,10 @@
 - ✅ 统一模块接口
 - ✅ 多语言错误消息（无限语言支持）
 - ✅ ASan内存检测支持
+- ✅ 动态扩展库系统（自动加载）
+- ✅ HTTP重定向（301/302运行时切换）
+- ✅ 文件热加载（修改外部HTML/Vue/JSON后刷新立即生效）
+- ✅ 智能检测（nl_web_add_html/vue/json自动识别URL/文件/静态内容）
 
 ## 更新日志
 
@@ -175,6 +182,6 @@
 
 ---
 
-**作者**: 508364  
-**版本**: 2.2.1  
+**作者**: 508364
+**版本**: 2.2.2
 **许可**: MIT License

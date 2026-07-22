@@ -22,6 +22,8 @@
 - [IPC](IPC) - 进程间通讯服务
 - [LinkAgg](LinkAgg) - 同端口链路聚合
 - [Lang](Lang) - 多语言错误消息
+- [Vue](Vue) - Vue.js后端支持
+- [Extension](Extension) - 扩展库开发指南
 
 ---
 
@@ -29,7 +31,7 @@
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.2.1
+**版本**: 2.2.2
 
 **许可**: MIT License
 

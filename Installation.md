@@ -172,6 +172,7 @@ make -j$(sysctl -n hw.ncpu)
 
 - **IPC 模块**: 在 macOS 上不可用
 - **LinkAgg 模块**: 在 macOS 上不可用（依赖 IPC）
+- **Vue 模块**: 完全支持
 - **其他模块**: 完全支持
 
 ---

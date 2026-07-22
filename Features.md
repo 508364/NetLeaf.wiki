@@ -74,7 +74,89 @@ nl_web_add_html_with_vars(server, "/profile",
 nl_web_set_encoding(server, "UTF-8");
 ```
 
-### 4. 预设UI组件
+#### 3.4 文件热加载
+
+修改外部HTML/Vue/JSON文件后，刷新页面立即生效，无需重启服务器。
+
+```c
+nl_web_add_html_file(server, "/", "index.html");
+nl_web_add_vue_file(server, "/app", "app.vue");
+nl_web_add_json_file(server, "/data", "data.json");
+```
+
+**平台**: Windows/Linux/macOS
+
+#### 3.5 HTTP重定向
+
+支持301永久重定向和302临时重定向，可在运行时切换类型。
+
+```c
+// 添加重定向路由
+nl_web_add_redirect(server, "/old", "/new");
+nl_web_add_redirect(server, "/goto", "https://example.com");
+
+// 运行时切换重定向类型
+nl_web_set_redirect_type(server, NL_REDIRECT_PERMANENT);    // 301
+nl_web_set_redirect_type(server, NL_REDIRECT_TEMPORARY);   // 302（默认）
+
+// 获取当前重定向类型
+nl_redirect_type_t type = nl_web_get_redirect_type(server);
+```
+
+**重定向类型:**
+- `NL_REDIRECT_TEMPORARY` (302): 临时重定向
+- `NL_REDIRECT_PERMANENT` (301): 永久重定向
+
+**平台**: Windows/Linux/macOS
+
+#### 3.6 智能检测
+
+`nl_web_add_html/vue/json` 自动识别URL、文件路径或静态内容：
+- URL → 自动创建重定向路由
+- 文件路径 → 自动创建热加载路由
+- 其他字符串 → 作为内联静态内容
+
+```c
+nl_web_add_html(server, "/goto", "https://google.com");     // URL→重定向
+nl_web_add_html(server, "/", "index.html");                 // 文件→热加载
+nl_web_add_html(server, "/hello", "<h1>Hello</h1>");        // 静态→内联
+```
+
+**平台**: Windows/Linux/macOS
+
+### 4. 运行时动态路由管理（v2.2.2新增）
+
+在服务器运行期间添加、移除、查询和更新路由。
+
+```c
+// 运行时添加新路由
+nl_web_add_route(server, "/api/status", "{\"status\":\"ok\"}", "application/json");
+
+// 查询路由数量
+int count = nl_web_get_route_count(server);
+
+// 列出所有路由路径
+char* paths[32];
+for (int i = 0; i < 32; i++) paths[i] = (char*)calloc(256, 1);
+int n = nl_web_list_routes(server, paths, 32);
+
+// 更新路由内容
+nl_web_update_route(server, "/api/status", "{\"status\":\"maintenance\"}", "application/json");
+
+// 移除路由
+nl_web_remove_route(server, "/old-path");
+```
+
+**API:**
+- `nl_web_add_route()` - 添加静态内容路由
+- `nl_web_remove_route()` - 移除指定路径的路由
+- `nl_web_get_route_count()` - 获取当前路由数量
+- `nl_web_list_routes()` - 列出所有路由路径
+- `nl_web_update_route()` - 更新路由内容（仅支持静态内容类型）
+
+**平台**: Windows/Linux/macOS
+
+### 5. 预设UI组件
 
 - **Counter**: 计数器组件
 - **Dashboard**: 数据面板
@@ -257,7 +339,7 @@ const char* sys_enc = nl_encoding_get_system_default();
 - ✅ 内存管理安全
 - ✅ 只能停止本库启动的端口
 
-## 附加模块 (v2.2.x)
+## 附加模块 (v2.2.2)
 
 NetLeaf支持多个独立可拆卸模块，与主库共用版本号。
 
@@ -320,6 +402,20 @@ NetLeaf支持多个独立可拆卸模块，与主库共用版本号。
 - 同端口路由聚合
 
 **平台**: Windows/Linux
+
+### Vue (netleaf_vue) - v2.2.2新增
+
+**功能**: Vue.js 后端支持和 HTML 生成
+
+**特性**:
+- Vue CDN 配置（unpkg、cdnjs、jsdelivr、local）
+- Vue 代码检测和自动导入
+- HTML 页面生成（带 Vue CDN）
+- **本地 Vue.js 文件支持**（离线/内嵌模式）
+- **预制系统信息页面**（`nl_vue_generate_sysinfo` / `nl_vue_generate_sysinfo_inline`）
+- 变量替换支持
+
+**平台**: Windows/Linux/macOS
 
 ## 统一模块接口 (v2.2.1)
 
