@@ -24,6 +24,9 @@
 - [Lang](Lang) - 多语言错误消息
 - [Vue](Vue) - Vue.js后端支持
 - [Extension](Extension) - 扩展库开发指南
+- [TLS](TLS) - TLS/SSL 加密扩展
+- [MQTT](MQTT) - MQTT v5.0 协议客户端
+- [MQTT-Server](MQTT-Server) - MQTT v5.0 协议服务端（Broker）
 
 ---
 
@@ -31,7 +34,7 @@
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.2.2
+**版本**: 2.4.0
 
 **许可**: MIT License
 

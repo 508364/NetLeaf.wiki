@@ -9,6 +9,8 @@
 - [Windows 安装](#windows-安装)
 - [Linux 安装](#linux-安装)
 - [macOS 安装](#macos-安装)
+- [TLS/SSL 构建](#tlsssl-构建)
+- [MQTT 构建](#mqtt-构建)
 - [集成到项目](#集成到项目)
 - [验证安装](#验证安装)
 
@@ -177,6 +179,82 @@ make -j$(sysctl -n hw.ncpu)
 
 ---
 
+## TLS/SSL 构建
+
+### 系统要求 | System Requirements
+
+- **mbedTLS**: 已内置于 `third-party/mbedtls/` 目录
+- **编译器**: 支持 C99 标准的编译器
+- **可选依赖**: OpenSSL (仅在使用外部 TLS 库时需要)
+
+### 构建 TLS 扩展
+
+**方式一：使用 CMake 选项**
+
+```powershell
+# 构建包含 TLS 的版本
+mkdir build_with_tls
+cd build_with_tls
+cmake .. -DBUILD_TLS=ON -DBUILD_MQTT=ON
+cmake --build . --config Release
+```
+
+**方式二：修改 CMakeLists.txt**
+
+```cmake
+# 在项目根目录的 CMakeLists.txt 中添加
+option(BUILD_TLS "Build TLS/SSL extension" ON)
+option(BUILD_MQTT "Build MQTT client module" ON)
+```
+
+### 构建输出
+
+编译完成后，将生成以下文件：
+
+| 文件 | 说明 |
+|------|------|
+| `netleaf_tls.dll` (Windows) | TLS/SSL 加密扩展动态库 |
+| `libnetleaf_tls.so` (Linux) | TLS/SSL 加密扩展共享库 |
+| `libnetleaf_tls.dylib` (macOS) | TLS/SSL 加密扩展动态库 |
+| `netleaf_mqtt.dll` (Windows) | MQTT 客户端模块（含 TLS） |
+| `libnetleaf_mqtt.so` (Linux) | MQTT 客户端模块（含 TLS） |
+| `libnetleaf_mqtt.dylib` (macOS) | MQTT 客户端模块（含 TLS） |
+
+---
+
+## MQTT 构建
+
+### 基础构建（不含 TLS）
+
+```powershell
+# 仅构建 MQTT 核心功能
+mkdir build_mqtt_no_tls
+cd build_mqtt_no_tls
+cmake .. -DBUILD_MQTT=ON -DBUILD_TLS=OFF
+cmake --build . --config Release
+```
+
+### 完整构建（含 TLS）
+
+```powershell
+# 构建 MQTT + TLS 完整版本
+mkdir build_mqtt_full
+cd build_mqtt_full
+cmake .. -DBUILD_MQTT=ON -DBUILD_TLS=ON
+cmake --build . --config Release
+```
+
+### 构建选项说明
+
+| 选项 | 默认值 | 说明 |
+|------|--------|------|
+| `BUILD_MQTT` | ON | 构建 MQTT 客户端模块 |
+| `BUILD_TLS` | OFF | 构建 TLS/SSL 加密扩展（MQTT 会依赖此选项） |
+| `BUILD_TESTING` | ON | 构建测试程序 |
+| `BUILD_EXAMPLES` | ON | 构建示例程序 |
+
+---
+
 ## 集成到项目 | Integrate into Your Project
 
 ### 使用 CMake (推荐)
@@ -187,24 +265,22 @@ make -j$(sysctl -n hw.ncpu)
 # 添加 NetLeaf 子目录
 add_subdirectory(path/to/NetLeaf)
 
-# 链接到您的目标
-target_link_libraries(your_target PRIVATE netleaf_static)
-# 或使用动态库
-target_link_libraries(your_target PRIVATE netleaf_shared)
+# 链接到您的目标（使用动态库）
+target_link_libraries(your_target PRIVATE netleaf_core)
 ```
 
 ### 直接链接库文件
 
 构建 NetLeaf 后，将以下文件添加到您的项目中：
 
-| 平台 | 包含目录 | 库文件 |
-|------|---------|--------|
-| Windows x64 | `include/` | `build_x64/lib/Release/netleaf.lib` |
-| Windows x86 | `include/` | `build_x86/lib/Release/netleaf.lib` |
-| Windows ARM64 | `include/` | `build_arm64/lib/Release/netleaf.lib` |
-| Linux x64 | `include/` | `build_wsl/lib/libnetleaf.a` |
-| macOS x64 | `include/` | `build_macos_x64/lib/libnetleaf.a` |
-| macOS ARM64 | `include/` | `build_macos_arm64/lib/libnetleaf.a` |
+| 平台 | 包含目录 | 动态库文件 |
+|------|---------|-----------|
+| Windows x64 | `include/` | `build_x64/bin/Release/netleaf.dll` |
+| Windows x86 | `include/` | `build_x86/bin/Release/netleaf.dll` |
+| Windows ARM64 | `include/` | `build_arm64/bin/Release/netleaf.dll` |
+| Linux x64 | `include/` | `build_linux/bin/libnetleaf.so` |
+| macOS x64 | `include/` | `build_macos_x64/bin/libnetleaf.dylib` |
+| macOS ARM64 | `include/` | `build_macos_arm64/bin/libnetleaf.dylib` |
 
 ---
 
@@ -239,17 +315,24 @@ cd build_macos_x64
 #include <stdio.h>
 
 int main() {
-    nl_server_t* server = nl_create_server(8080);
+    nl_web_server_t* server = nl_web_create(8080);
     if (!server) {
         printf("Failed to create server\n");
         return 1;
     }
     
-    nl_add_get_route(server, "/", "text/plain", "Hello NetLeaf!");
+    nl_web_add_html(server, "/", "<h1>Hello NetLeaf!</h1>");
     
     printf("Server running on http://localhost:8080\n");
-    nl_start_server(server);
+    nl_web_start(server);
     
+    // 事件循环
+    while (1) {
+        nl_modules_tick();
+    }
+    
+    nl_web_destroy(server);
+    nl_modules_shutdown();
     return 0;
 }
 ```

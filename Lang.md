@@ -2,7 +2,190 @@
 
 ## 概述
 
-Lang（Language）模块提供统一的多语言错误消息翻译功能，支持无限语言、外部文件加载和异步加载。
+Lang（Language）模块提供统一的多语言错误消息翻译功能，支持无限语言、外部文件加载、异步加载，以及**变量替换**（`{{<var>nl.lang.NAME</var>}}` 格式）和**条件表达式求值**。
+
+---
+
+## v2.4.0 新增：变量替换与条件控制
+
+### 变量类型
+
+```c
+typedef enum {
+    NL_VAR_TYPE_STRING,   // 字符串
+    NL_VAR_TYPE_INTEGER,  // 整数
+    NL_VAR_TYPE_FLOAT,    // 浮点数
+    NL_VAR_TYPE_BOOL,     // 布尔值
+} nl_var_type_t;
+```
+
+### 变量管理 API
+
+```c
+// 设置字符串变量
+int nl_lang_var_set(const char* name, const char* value);
+
+// 设置整数/浮点/布尔变量
+int nl_lang_var_set_int(const char* name, long long value);
+int nl_lang_var_set_float(const char* name, double value);
+int nl_lang_var_set_bool(const char* name, int value);
+
+// 获取变量
+const char* nl_lang_var_get(const char* name);
+long long   nl_lang_var_get_int(const char* name, long long default_val);
+double      nl_lang_var_get_float(const char* name, double default_val);
+int         nl_lang_var_get_bool(const char* name, int default_val);
+
+// 查询与清理
+int  nl_lang_var_exists(const char* name);
+int  nl_lang_var_remove(const char* name);
+void nl_lang_var_clear_all(void);
+```
+
+### 动态变量与外部变量（v2.4.1）
+
+除静态设置外，变量还支持**动态求值**与**外部来源**：
+
+```c
+// 动态变量：每次访问都调用 provider 计算值
+int nl_lang_var_set_provider(const char* name, nl_var_provider_t provider, void* userdata);
+int nl_lang_var_is_dynamic(const char* name);
+
+// 外部变量：绑定到进程环境变量（每次访问实时读取）
+int nl_lang_var_bind_env(const char* name, const char* env_name);
+
+// 外部变量：批量导入
+int nl_lang_var_load_env(const char* prefix);                        // 导入环境变量（可前缀过滤）
+int nl_lang_var_load_file(const char* filepath, const char* prefix); // 导入 .env 风格文件
+```
+
+- provider 在**锁外**调用，避免回调中再次访问变量 API 造成死锁；返回 0 时回退到静态值。
+- `nl_lang_var_set*` 设置的静态值可作为动态/外部变量的**兜底值**。
+- 动态/外部变量同样适用于 `{{name}}`、`{{<var>name</var>}}` 替换与条件表达式。
+
+### 模板替换 `{{VAR_NAME}}`
+
+```c
+// 将 input 中的 {{VAR_NAME}} 替换为实际值，结果写入 output
+const char* nl_lang_var_replace(const char* input, char* output, size_t output_size);
+```
+
+支持多类型变量：`{{name}}`、`{{count}}`、`{{price}}`、`{{active}}`，支持变量名前后空格（自动 trim）。
+
+### HTML `<var>` 标签格式替换 `{{<var>nl.lang.NAME</var>}}`
+
+```c
+// 将 input 中的 {{<var>nl.lang.VAR_NAME</var>}} 替换为 lang 变量值
+// 也支持裸格式 {{<var>VAR_NAME</var>}}（无 nl.lang. 前缀）
+const char* nl_lang_var_replace_html(const char* input, char* output, size_t output_size);
+
+// 获取错误消息并替换其中的变量（便捷函数）
+const char* nl_lang_get_error_with_vars(int lib_id, int error_code, char* buffer, size_t buffer_size);
+```
+
+格式说明：
+- **Lang 扩展格式**：`{{<var>nl.lang.变量名</var>}}` — 从 Lang 变量存储中取值
+- **通用硬编码格式**：`{{<var>变量名</var>}}` — 同样从 Lang 变量存储中取值（无前缀）
+- 变量类型自动识别：字符串直接输出，整数/浮点数/布尔值格式化为字符串
+
+示例：
+```c
+nl_lang_var_set("user", "Alice");
+nl_lang_var_set_int("code", 404);
+
+char buf[256];
+// Lang 扩展格式
+nl_lang_var_replace_html("用户 {{<var>nl.lang.user</var>}} 报错 ({{<var>nl.lang.code</var>}})", buf, sizeof(buf));
+// 结果: "用户 Alice 报错 (404)"
+
+// 裸格式（效果相同）
+nl_lang_var_replace_html("用户 {{<var>user</var>}} 报错", buf, sizeof(buf));
+// 结果: "用户 Alice 报错"
+
+// 通过 get_error_with_vars 便捷使用
+nl_lang_set_error(lib_id, 404, "en_us", "{{<var>nl.lang.user</var>}} not found");
+nl_lang_get_error_with_vars(lib_id, 404, buf, sizeof(buf));
+// 结果: "Alice not found"
+```
+
+### 条件表达式求值
+
+```c
+// 评估条件表达式，返回 1（真）或 0（假）
+int nl_lang_var_condition_eval(const char* expr);
+```
+
+支持的表达式语法：
+- 数值比较：`age > 18`、`price >= 3.14`、`count == 0`
+- 字符串比较：`user == 'Alice'`、`status != 'disabled'`
+- 运算符：`==` `!=` `>=` `<=` `>` `<`
+- 支持字面量（数字、单引号字符串、`true`/`false`/`null`）和变量引用
+
+### 脚本引擎注册（v2.4.0 新增）
+
+通过回调注册脚本引擎，未来可接入 Lua / Python / JavaScript：
+
+```c
+// 脚本执行结果结构
+typedef struct {
+    int status;          // 0=成功, !=0=失败
+    int exit_code;
+    int result_type;     // 0=无结果, 1=字符串, 2=整数, 3=浮点数, 4=布尔
+    const char* result_str;
+    long long result_int;
+    double result_float;
+    int result_bool;
+} nl_script_result_t;
+
+// 脚本执行回调类型
+typedef nl_script_result_t* (*nl_script_exec_func_t)(
+    const char* script, const char* lang_code, int error_code, void* userdata);
+
+// 注册/注销脚本引擎
+int  nl_lang_register_script_engine(const char* engine_id, nl_script_exec_func_t exec_func, void* userdata);
+void nl_lang_unregister_script_engine(const char* engine_id);
+
+// 执行脚本
+int nl_lang_execute_script(const char* engine_id, const char* script,
+    const char* lang_code, int error_code, char* result, size_t result_size);
+
+// 获取已注册引擎列表
+const char** nl_lang_get_script_engines(int* count);
+```
+
+### 使用示例
+
+```c
+#include "netleaf_lang.h"
+#include <stdio.h>
+
+int main() {
+    nl_lang_init();
+
+    // 设置变量
+    nl_lang_var_set("user",    "Alice");
+    nl_lang_var_set_int("age",  25);
+    nl_lang_var_set_float("price", 3.14);
+    nl_lang_var_set_bool("active", 1);
+
+    // 模板替换
+    char buf[256];
+    nl_lang_var_replace("Hello {{ user }}, age={{ age }}", buf, sizeof(buf));
+    printf("%s\n", buf);   // Hello Alice, age=25
+
+    // 条件求值
+    printf("age>18: %d\n", nl_lang_var_condition_eval("age > 18"));        // 1
+    printf("user=='Alice': %d\n", nl_lang_var_condition_eval("user == 'Alice'"));  // 1
+    printf("price>=3.0: %d\n", nl_lang_var_condition_eval("price >= 3.0")); // 1
+
+    // 脚本引擎（示例 mock）
+    // nl_script_result_t* my_exec(...) { ... return &result; }
+    // nl_lang_register_script_engine("myengine", my_exec, NULL);
+
+    nl_lang_shutdown();
+    return 0;
+}
+```
 
 ---
 
@@ -116,6 +299,22 @@ int nl_lang_has_error(int lib_id, int code);
 int* nl_lang_get_error_codes(int lib_id, int* count);
 ```
 
+### 表驱动错误注册（v2.4.1）
+
+为便于维护，可用 `NL_ERROR_BEGIN / NL_ERROR / NL_ERROR_END` 声明错误表并**一次注册**（中英双语）：
+
+```c
+NL_ERROR_BEGIN(my_errors)
+    NL_ERROR(0,  "Success", "成功")
+    NL_ERROR(-1, "Failed",  "失败")
+NL_ERROR_END
+
+nl_lang_register_errors(NL_LIB_MY, my_errors);   // 注册 en_us + zh_cn
+```
+
+> 各内置模块（autoroute / autocomplete / errorpage / ipc / linkagg / tls / mqtt / mqtt_server）
+> 已通过该机制注册各自的返回码/错误码。
+
 ### 错误消息查找
 
 ```c
@@ -124,6 +323,9 @@ const char* nl_lang_get_error(int lib_id, int error_code);
 
 // 获取指定语言的错误消息
 const char* nl_lang_get_error_for(int lib_id, int error_code, const char* lang_code);
+
+// 获取错误消息并替换其中的变量（支持 {{<var>nl.lang.NAME</var>}} 格式）
+const char* nl_lang_get_error_with_vars(int lib_id, int error_code, char* buffer, size_t buffer_size);
 
 // 格式化错误消息
 const char* nl_lang_format_error(char* buffer, size_t buffer_size,

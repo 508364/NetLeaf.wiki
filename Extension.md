@@ -2,12 +2,14 @@
 
 ## 概述
 
-NetLeaf v2.2.2 支持动态扩展库，允许第三方开发者创建遵循与内置模块相同规范的扩展模块。这些扩展库可以在运行时动态加载，并正确注册到主库的模块系统中。
+NetLeaf v2.4.0 支持动态扩展库，允许第三方开发者创建遵循与内置模块相同规范的扩展模块。这些扩展库可以在运行时动态加载，并正确注册到主库的模块系统中。
 
-**重要变更 (v2.2.2):**
+**重要变更 (v2.4.0):**
 - ⚠️ 静态库已不再支持，扩展库必须动态链接
-- 扩展库使用新的 `nl_extension_info_t` 结构体定义
-- 用户必须定义：库名称、库ID、版本、作者、详情（可选，限制50个中文字符）
+- 扩展库使用新的 `NL_EXTENSION_DEFINE` 宏定义
+- 支持自动加载机制（扫描 extensions/ 目录）
+- 完整的扩展生命周期管理 API
+- 扩展搜索、过滤、元数据管理 API
 
 ## 扩展库定义字段
 
@@ -20,7 +22,7 @@ NetLeaf v2.2.2 支持动态扩展库，允许第三方开发者创建遵循与�
 | `version` | ✅ | 版本字符串 | 16字符 |
 | `author` | ✅ | 作者名称 | 64字符 |
 | `description` | ❌ | 简短描述 | 50中文字符（约150字节） |
-| `library_value` | ❌ | 由主库自动分配 | **不要手动设置** |
+| `platforms` | ✅ | 支持的平台 | "Windows,Linux,MacOS" 或 "all" |
 
 **重要**: `library_value` 是由主库在加载时自动分配的值，用于内部标识。用户不应在定义时设置此字段。
 
@@ -30,9 +32,9 @@ NetLeaf v2.2.2 支持动态扩展库，允许第三方开发者创建遵循与�
 
 扩展库遵循与内置模块（如 linkagg、vue、ipc 等）相同的接口规范：
 
-- 使用 `nl_extension_info_t` 结构体定义
+- 使用 `NL_EXTENSION_DEFINE` 宏定义扩展信息
 - 支持懒加载和模块能力标志
-- 通过 `nl_extension_register()` 注册到扩展系统
+- 通过自动加载机制注册到扩展系统
 - 链接主库的共享库（netleaf.dll/netleaf.so）以共享全局状态
 
 ### 关键设计要点
@@ -205,11 +207,12 @@ NetLeaf/
 
 ## 自动加载机制
 
-v2.2.2 支持扩展库自动加载：
+v2.4.0 支持扩展库自动加载：
 
 1. **目录结构**: 将扩展库放入 `extensions/` 子目录（与 netleaf.dll 同级）
 2. **自动识别**: 主库初始化时自动扫描并加载所有扩展库
-3. **无需手动调用**: `nl_modules_init()` 会自动触发加载
+3. **标准符号命名**: 支持多种符号命名约定（`my_ext_get_info`、`get_my_ext_info`、`my_ext_extension_info`）
+4. **无需手动调用**: `nl_modules_init()` 会自动触发加载
 
 ```c
 // 主库初始化会自动加载 extensions/ 目录中的所有扩展库
@@ -226,103 +229,160 @@ if (info) {
 }
 ```
 
-## 使用扩展库
+## 使用扩展库 API（v2.4.0 新增）
 
-### 加载扩展库
+### 生命周期管理
 
 ```c
-#include "netleaf.h"
-#include "netleaf_module.h"
-#include <stdio.h>
-
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
-
-int main() {
-    // 初始化模块系统
-    nl_modules_init();
-    printf("Initial modules: %d\n", nl_get_module_count());
-    
-    // 加载扩展库
-    nl_plugin_handle_t ext = nl_plugin_load("netleaf_my_extension.dll");
-    if (!ext) {
-        printf("Failed to load: %s\n", nl_plugin_get_error());
-        return 1;
-    }
-    printf("Extension loaded: %p\n", ext);
-    
-    // 获取模块信息
-#ifdef _WIN32
-    typedef nl_module_info_t* (*get_info_func)(void);
-    get_info_func get_info = (get_info_func)GetProcAddress((HMODULE)ext, "nl_my_extension_get_module_info");
-#else
-    typedef nl_module_info_t* (*get_info_func)(void);
-    get_info_func get_info = (get_info_func)dlsym(ext, "nl_my_extension_get_module_info");
-#endif
-    
-    nl_module_info_t* info = get_info();
-    printf("Module: %s v%s\n", info->name, info->version);
-    
-    // 注册模块到主库
-    nl_module_register(info);
-    printf("Modules after registration: %d\n", nl_get_module_count());
-    
-    // 查找模块
-    nl_module_info_t* found = nl_get_module_by_name("my_extension");
-    if (found) {
-        printf("Found module: %s\n", found->name);
-    }
-    
-    // 打印所有模块
-    nl_print_modules();
-    
-    // 卸载扩展库
-    nl_plugin_unload(ext);
-    
-    // 关闭模块系统
-    nl_modules_shutdown();
-    
-    return 0;
+// 初始化扩展库
+int ret = nl_extension_init("my_ext");
+if (ret < 0) {
+    printf("初始化失败\n");
 }
+
+// 关闭扩展库
+nl_extension_shutdown("my_ext");
+
+// 强制关闭（清理资源）
+nl_extension_force_shutdown("my_ext");
+
+// 批量操作
+nl_extension_init_all();           // 初始化所有扩展库
+nl_extension_shutdown_all();       // 关闭所有扩展库
+nl_extension_force_shutdown_all(); // 强制关闭所有扩展库
+```
+
+### 状态查询
+
+```c
+// 检查是否已初始化
+int initialized = nl_extension_is_initialized("my_ext");
+
+// 检查是否正在运行
+int running = nl_extension_is_running("my_ext");
+
+// 获取状态
+nl_module_status_t status = nl_extension_get_state("my_ext");
+```
+
+### 信息查询
+
+```c
+// 获取基本信息（便捷函数）
+const char* name = nl_extension_get_name("my_ext");
+const char* author = nl_extension_get_author("my_ext");
+const char* desc = nl_extension_get_description("my_ext");
+uint32_t caps = nl_extension_get_caps("my_ext");
+
+// 检查平台支持
+int supports_win = nl_extension_supports_platform("my_ext", "windows");
+int supports_linux = nl_extension_supports_platform("my_ext", "linux");
+int supports_macos = nl_extension_supports_platform("my_ext", "macos");
+```
+
+### 搜索过滤
+
+```c
+// 按能力搜索
+nl_extension_info_t* results[32];
+int count = nl_extension_find_by_capability(NL_CAP_THREAD_SAFE, results, 32);
+for (int i = 0; i < count; i++) {
+    printf("线程安全扩展: %s\n", results[i]->library_name);
+}
+
+// 按平台搜索
+count = nl_extension_find_by_platform("windows", results, 32);
+
+// 按名称模式搜索
+count = nl_extension_find_by_name_pattern("*chat*", results, 32);
+```
+
+### 元数据管理
+
+```c
+// 设置元数据
+nl_extension_set_metadata("my_ext", "github_url", "https://github.com/user/repo");
+nl_extension_set_metadata("my_ext", "license", "MIT");
+
+// 获取元数据
+char value[256];
+nl_extension_get_metadata("my_ext", "github_url", value, sizeof(value));
+printf("GitHub: %s\n", value);
+```
+
+### 热重载
+
+```c
+// 重载单个扩展库
+nl_extension_reload("my_ext");
+
+// 重载所有扩展库
+nl_extension_reload_all();
 ```
 
 ## API 参考
 
-### 扩展库必需 API
-
-每个扩展库应提供以下函数：
+### 基础管理 API
 
 | 函数 | 说明 |
 |------|------|
-| `nl_xxx_get_info()` | 返回扩展库信息结构体指针 |
-| `nl_xxx_is_available()` | 检查扩展库是否可用 |
-| `nl_xxx_version()` | 返回版本字符串 |
-| `nl_xxx_init()` | 初始化扩展库 |
-| `nl_xxx_shutdown()` | 关闭扩展库 |
-
-### 主库加载 API
-
-| 函数 | 说明 |
-|------|------|
-| `nl_plugin_load(path)` | 加载扩展库 |
-| `nl_plugin_unload(handle)` | 卸载扩展库 |
-| `nl_plugin_is_loaded(handle)` | 检查是否已加载 |
-| `nl_plugin_get_error()` | 获取错误信息 |
-| `nl_plugin_get_count()` | 获取已加载扩展数量 |
-
-### 扩展库管理 API
-
-| 函数 | 说明 |
-|------|------|
+| `nl_extension_get_info(library_id)` | 按 ID 获取扩展库信息 |
 | `nl_extension_register(info)` | 注册扩展库（自动分配 library_value） |
 | `nl_extension_unregister(library_id)` | 注销扩展库 |
-| `nl_extension_get_info(library_id)` | 按 ID 获取扩展库信息 |
 | `nl_extension_get_count()` | 获取已注册扩展库数量 |
 | `nl_extension_get_all(count)` | 获取所有扩展库数组 |
 | `nl_extension_validate_description(desc)` | 验证描述长度 |
+
+### 生命周期 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_init(library_id)` | 初始化扩展库 |
+| `nl_extension_shutdown(library_id)` | 关闭扩展库 |
+| `nl_extension_force_shutdown(library_id)` | 强制关闭扩展库 |
+| `nl_extension_init_all()` | 初始化所有扩展库 |
+| `nl_extension_shutdown_all()` | 关闭所有扩展库 |
+| `nl_extension_force_shutdown_all()` | 强制关闭所有扩展库 |
+
+### 状态查询 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_is_initialized(library_id)` | 检查是否已初始化 |
+| `nl_extension_is_running(library_id)` | 检查是否正在运行 |
+| `nl_extension_get_state(library_id)` | 获取模块状态 |
+
+### 信息查询 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_get_name(library_id)` | 获取扩展库名称 |
+| `nl_extension_get_author(library_id)` | 获取作者名称 |
+| `nl_extension_get_description(library_id)` | 获取描述 |
+| `nl_extension_get_caps(library_id)` | 获取能力标志 |
+| `nl_extension_supports_platform(library_id, platform)` | 检查平台支持 |
+
+### 搜索过滤 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_find_by_capability(cap, results, max_count)` | 按能力搜索 |
+| `nl_extension_find_by_platform(platform, results, max_count)` | 按平台搜索 |
+| `nl_extension_find_by_name_pattern(pattern, results, max_count)` | 按名称模式搜索 |
+
+### 元数据 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_get_metadata(library_id, key, value, val_size)` | 获取元数据 |
+| `nl_extension_set_metadata(library_id, key, value)` | 设置元数据 |
+
+### 热重载 API（v2.4.0）
+
+| 函数 | 说明 |
+|------|------|
+| `nl_extension_reload(library_id)` | 重载单个扩展库 |
+| `nl_extension_reload_all()` | 重载所有扩展库 |
 
 ### 扩展库查询 API
 
@@ -343,17 +403,6 @@ const char* id = nl_extension_get_id_by_value(1);
 printf("value 1's id: %s\n", id);
 ```
 
-### 模块管理 API
-
-| 函数 | 说明 |
-|------|------|
-| `nl_module_register(info)` | 注册模块 |
-| `nl_module_unregister(type)` | 注销模块 |
-| `nl_get_module(type)` | 按类型获取模块 |
-| `nl_get_module_by_name(name)` | 按名称获取模块 |
-| `nl_get_module_count()` | 获取模块数量 |
-| `nl_print_modules()` | 打印所有模块 |
-
 ### 自动加载 API
 
 | 函数 | 说明 |
@@ -363,10 +412,22 @@ printf("value 1's id: %s\n", id);
 | `nl_extension_set_auto_load_dir(dir)` | 设置自动加载目录 |
 | `nl_extension_get_auto_load_dir()` | 获取自动加载目录 |
 
+### 模块管理 API
+
+| 函数 | 说明 |
+|------|------|
+| `nl_module_register(info)` | 注册模块 |
+| `nl_module_unregister(type)` | 注销模块 |
+| `nl_module_get_info(type)` | 按类型获取模块 |
+| `nl_module_get_info_by_name(name)` | 按名称获取模块 |
+| `nl_module_get_count()` | 获取模块数量 |
+| `nl_print_modules()` | 打印所有模块 |
+
 ## 模块能力标志
 
 | 标志 | 值 | 说明 |
 |------|-----|------|
+| `NL_CAP_NONE` | 0 | 无能力 |
 | `NL_CAP_SERVER` | 1 << 0 | 支持创建服务器 |
 | `NL_CAP_CLIENT` | 1 << 1 | 支持创建客户端 |
 | `NL_CAP_ASYNC` | 1 << 2 | 支持异步操作 |
@@ -377,6 +438,7 @@ printf("value 1's id: %s\n", id);
 | `NL_CAP_LAZY_LOAD` | 1 << 7 | 支持懒加载 |
 | `NL_CAP_DYNAMIC` | 1 << 8 | 可动态加载 |
 | `NL_CAP_PLUGIN` | 1 << 9 | 插件模块 |
+| `NL_CAP_EXT_SYSTEM` | 1 << 10 | NL 扩展系统组件 |
 
 ## 最佳实践
 
@@ -386,10 +448,10 @@ printf("value 1's id: %s\n", id);
 
 ```cmake
 # 正确
-target_link_libraries(my_extension netleaf_shared)
+target_link_libraries(my_extension netleaf_core)
 
 # 错误 - 会导致全局状态隔离
-target_link_libraries(my_extension netleaf_static)
+target_link_libraries(my_extension ${CMAKE_CURRENT_SOURCE_DIR}/path/to/netleaf_static)
 ```
 
 ### 2. 使用正确的导出宏
@@ -425,19 +487,17 @@ if (!ext) {
 确保扩展库支持所有目标平台：
 
 ```c
-.platform_windows = 1,
-.platform_linux = 1,
-.platform_macos = 1,
+.platforms = "Windows,Linux,MacOS",  // 或使用 "all"
 ```
 
 ## 示例项目
 
-完整示例位于 `examples/plugin_example/` 目录：
+完整示例位于 `examples/plugin_template/` 目录：
 
-- `netleaf_extension_example.h` - 头文件
-- `netleaf_extension_example.c` - 实现文件
-- `test_extension.c` - 测试程序
+- `netleaf_plugin_template.h` - 头文件模板
+- `plugin.c` - 实现文件
 - `CMakeLists.txt` - 构建配置
+- `README.md` - 使用说明
 
 ## 故障排除
 

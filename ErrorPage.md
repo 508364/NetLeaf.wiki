@@ -150,7 +150,7 @@ int main() {
         .error_message = "Not Found",
         .requested_path = "/api/user",
         .suggestion = "/api/users",  // 来自Auto-route模块
-        .server_version = "NetLeaf v2.2.0"
+        .server_version = "NetLeaf v2.4.0"
     };
     
     char* response = nl_errorpage_make_response(404, &vars);

@@ -211,26 +211,18 @@ int main() {
     nl_vue_set_default_version("3.4.0");
     nl_vue_set_default_cdn(NL_VUE_CDN_UNPKG);
     
-    // 生成计数器页面
-    char* counter_html = nl_vue_generate_counter("访问计数器");
-    if (counter_html) {
-        printf("%s\n", counter_html);
-        free(counter_html);
+    // 生成系统信息页面
+    char* sysinfo = nl_vue_generate_sysinfo("NetLeaf 系统信息");
+    if (sysinfo) {
+        printf("%s\n", sysinfo);
+        free(sysinfo);
     }
-    
-    // 生成仪表盘页面
-    char* dashboard_html = nl_vue_generate_dashboard("系统监控");
-    if (dashboard_html) {
-        printf("%s\n", dashboard_html);
-        free(dashboard_html);
-    }
-    
-    // 生成自定义页面
-    const char* vue_code = "<div>{{ message }}</div>";
-    char* page = nl_vue_generate_page(vue_code, "欢迎页面", NL_VUE_CDN_JSDELIVR, NULL);
-    if (page) {
-        printf("%s\n", page);
-        free(page);
+
+    // 生成内嵌Vue.js的系统信息页面（离线模式）
+    char* sysinfo_inline = nl_vue_generate_sysinfo_inline("NetLeaf 系统信息", "./vue.global.js");
+    if (sysinfo_inline) {
+        printf("%s\n", sysinfo_inline);
+        free(sysinfo_inline);
     }
     
     // 清理

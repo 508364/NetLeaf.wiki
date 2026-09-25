@@ -156,15 +156,6 @@ nl_web_remove_route(server, "/old-path");
 
 **平台**: Windows/Linux/macOS
 
-### 5. 预设UI组件
-
-- **Counter**: 计数器组件
-- **Dashboard**: 数据面板
-- **Form**: 表单组件
-- **Todo**: 待办事项列表
-- **Chat**: 聊天界面
-- **Gallery**: 图片画廊
-
 ### 5. 日志系统
 
 ```c
@@ -339,7 +330,7 @@ const char* sys_enc = nl_encoding_get_system_default();
 - ✅ 内存管理安全
 - ✅ 只能停止本库启动的端口
 
-## 附加模块 (v2.2.2)
+## 附加模块 (v2.4.0)
 
 NetLeaf支持多个独立可拆卸模块，与主库共用版本号。
 
@@ -449,15 +440,21 @@ typedef struct nl_module_info {
 - `nl_module_init_all()` - 初始化所有模块
 - `nl_module_shutdown_all()` - 关闭所有模块
 
-### Lang (netleaf_lang) - 多语言错误消息
+### Lang (netleaf_lang) - 多语言错误消息 + 变量替换（v2.4.0）
 
-**功能**: 提供统一的多语言错误消息翻译功能
+**功能**: 提供统一的多语言错误消息翻译功能，并增强支持**变量替换**和**条件表达式求值**
 
 **特性**:
 - 中英文错误消息支持
 - 所有 NetLeaf 库的错误码统一翻译
 - 简单易用的 API
 - 运行时语言切换
+- **变量替换**：`{{VAR_NAME}}` 模板语法，支持字符串/整数/浮点/布尔类型
+- **条件表达式**：支持 `== != >= <= > <` 运算符，兼容数值和字符串比较
+- **脚本引擎**：通过回调注册 Lua/Python/JavaScript 引擎（扩展 API）
+- **动态变量**（v2.4.1）：`nl_lang_var_set_provider()` 按需计算变量值
+- **外部变量**（v2.4.1）：`nl_lang_var_bind_env()` / `nl_lang_var_load_env()` / `nl_lang_var_load_file()`
+- **表驱动错误注册**（v2.4.1）：`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END` + `nl_lang_register_errors()`
 
 **API 示例**:
 ```c
@@ -474,6 +471,35 @@ const char* msg = nl_lang_get_error(NL_LIB_LINKAGG, -9);
 nl_lang_set(NL_LANG_EN);
 msg = nl_lang_get_error(NL_LIB_LINKAGG, -9);
 // 输出: "ID already in use, not connected"
+
+// === v2.4.0 新增：变量替换 ===
+nl_lang_var_set("user",    "Alice");
+nl_lang_var_set_int("age",  25);
+nl_lang_var_set_float("price", 3.14);
+nl_lang_var_set_bool("active", 1);
+
+char buf[256];
+nl_lang_var_replace("Hello {{ user }}, age={{ age }}", buf, sizeof(buf));
+// buf == "Hello Alice, age=25"
+
+// === v2.4.0 新增：条件表达式 ===
+int result = nl_lang_var_condition_eval("age > 18");           // 1 (true)
+result = nl_lang_var_condition_eval("user == 'Alice'");        // 1 (true)
+result = nl_lang_var_condition_eval("price >= 3.0");           // 1 (true)
+result = nl_lang_var_condition_eval("active == true");         // 1 (true)
+
+// === v2.4.0 新增：脚本引擎注册 ===
+nl_script_result_t* my_exec(const char* script, const char* lang_code, int error_code, void* userdata) {
+    // 实现脚本执行逻辑
+    static nl_script_result_t result;
+    result.status = 0;
+    result.result_type = 1;
+    result.result_str = "hello from script";
+    return &result;
+}
+nl_lang_register_script_engine("myscript", my_exec, NULL);
+char script_out[256];
+nl_lang_execute_script("myscript", "echo hello", NULL, 0, script_out, sizeof(script_out));
 ```
 
 **平台**: Windows/Linux/macOS
@@ -488,3 +514,108 @@ msg = nl_lang_get_error(NL_LIB_LINKAGG, -9);
 | Auto-complete | `NL_LIB_AUTOCOMPLETE` (0x0004) |
 | ErrorPage | `NL_LIB_ERRORPAGE` (0x0005) |
 | Lang | `NL_LIB_LANG` (0x0006) |
+| TLS | `NL_LIB_TLS` (0x0007) |
+| MQTT | `NL_LIB_MQTT` (0x0008) |
+
+---
+
+## TLS/SSL 加密扩展 (v2.4.0)
+
+**模块**: `netleaf_tls.dll`
+
+**说明**: TLS/SSL 是一个独立的扩展库，其他通信协议（包括 MQTT）可通过 NL 扩展系统调用其功能。基于 mbedTLS 2.28.10 LTS 构建，支持多种安全协议。
+
+### 特性
+
+- ✅ **协议支持**: TLS 1.0, 1.1, 1.2, 1.3
+- ✅ **密码套件**: 多种主流密码套件
+- ✅ **证书验证**: CA 证书链验证、客户端证书认证
+- ✅ **随机数生成**: 基于硬件熵源的加密安全随机数
+- ✅ **内存管理**: 自动内存分配和释放
+- ✅ **线程安全**: 支持多线程并发使用
+
+> ⚠️ **安全提示（不推荐 TLS 1.0 / 1.1）**：TLS 1.0/1.1 已被 RFC 8996 废弃且不再安全，**不建议使用**。
+> TLS 由本**独立的 TLS 扩展库**（`netleaf_tls`，内置 mbedTLS）统一负责，保留 1.0/1.1 仅为兼容老旧对端；
+> 请将 `min_proto` 设置为 `NL_TLS_PROTO_TLS1_2` 或更高。
+
+### 架构
+
+```mermaid
+flowchart TD
+    subgraph NLEXT["NetLeaf 扩展系统"]
+        MQTT["netleaf_mqtt"]
+        OTHER["其他扩展库"]
+    end
+    TLS["netleaf_tls.dll<br/>(TLS/SSL 加密扩展)"]
+    MQTT -->|调用| TLS
+    OTHER -->|调用| TLS
+```
+
+### 构建配置
+
+```cmake
+# CMakeLists.txt
+option(BUILD_TLS "Build TLS/SSL extension" ON)
+
+# 编译时自动包含 mbedTLS 源码
+if(BUILD_TLS)
+    target_link_libraries(netleaf_mqtt PRIVATE netleaf_tls)
+endif()
+```
+
+**平台**: Windows/Linux/macOS
+
+---
+
+## MQTT v5.0 协议客户端 (v2.4.0)
+
+**模块**: `netleaf_mqtt.dll`
+
+**说明**: 轻量级 MQTT v5.0 协议客户端实现，支持 QoS 0/1/2、主题订阅发布、消息回调等核心功能。可选集成 TLS 加密通信。
+
+### 特性
+
+- ✅ **MQTT 5.0**: 完整支持 MQTT v5.0 协议
+- ✅ **QoS 级别**: QoS 0 (至多一次), QoS 1 (至少一次), QoS 2 (恰好一次)
+- ✅ **主题订阅**: 支持通配符 (+ 和 #)
+- ✅ **消息回调**: 异步消息接收和处理
+- ✅ **连接管理**: 自动重连、心跳保活
+- ✅ **属性支持**: 完整的属性编码/解码
+- ✅ **TLS 加密**: 可选集成 TLS/SSL 安全通信
+
+### 架构
+
+```mermaid
+flowchart TD
+    subgraph MQTT["netleaf_mqtt.dll"]
+        direction LR
+        CORE["MQTT 核心<br/>(netleaf_mqtt.c)"]
+        MTLSP["MQTT TLS 模块<br/>(netleaf_mqtt_tls.c)"]
+    end
+    TLS["netleaf_tls<br/>(可选)"]
+    MQTT --> TLS
+```
+
+### 构建配置
+
+```cmake
+# CMakeLists.txt
+option(BUILD_MQTT "Build MQTT client module" ON)
+option(BUILD_TLS   "Build TLS/SSL extension for MQTT" ON)
+```
+
+**平台**: Windows/Linux/macOS
+
+---
+
+## 开源项目来源
+
+NetLeaf 项目中使用了以下开源项目，特此致谢：
+
+| 项目 | 许可证 | 用途 | 链接 |
+|------|--------|------|------|
+| **mbedTLS** | Apache 2.0 / GPL v2.0 | TLS/SSL 加密库 | [github.com/Mbed-TLS/mbedTLS](https://github.com/Mbed-TLS/mbedTLS) |
+| **MQTT 规范** | EPL-2.0 / EDL 1.0 | MQTT v5.0 协议定义 | [mqtt.org](https://mqtt.org/) |
+| **Paho MQTT C** | EPL-2.0 / EDL 1.0 | MQTT 协议参考实现 | [github.com/eclipse/paho.mqtt.c](https://github.com/eclipse/paho.mqtt.c) |
+
+**注意**: 本项目中 mbedTLS 源码已内置于 `third-party/mbedtls/` 目录，编译时自动包含，无需用户单独安装。

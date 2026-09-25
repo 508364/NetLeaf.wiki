@@ -133,13 +133,12 @@ NL_API void nl_web_add_vue_with_vars(
 
 ### 预设组件
 
+::: warning 已废弃
+以下预设UI组件函数已从库中移除（v2.5.0）。建议使用外部HTML文件或 `nl_web_add_html()` / `nl_web_add_vue()` API 自行实现。
+:::
+
 ```c
-NL_API void nl_web_add_counter(nl_web_server_t* server, const char* path, const char* title);
-NL_API void nl_web_add_dashboard(nl_web_server_t* server, const char* path, const char* title);
-NL_API void nl_web_add_form(nl_web_server_t* server, const char* path, const char* title, const char** fields, int field_count);
-NL_API void nl_web_add_todo(nl_web_server_t* server, const char* path, const char* title);
-NL_API void nl_web_add_chat(nl_web_server_t* server, const char* path, const char* title);
-NL_API void nl_web_add_gallery(nl_web_server_t* server, const char* path, const char* title, const char** image_urls, int count);
+// 已从库中移除，请参考 wiki/Vue.md 使用 nl_vue_generate_sysinfo() 替代
 ```
 
 ### 运行时动态路由管理（v2.2.2新增）
@@ -199,9 +198,6 @@ nl_web_remove_route(server, "/old-path");
 ```c
 NL_API int nl_serve_html(int port, const char* html);
 NL_API int nl_serve_vue(int port, const char* vue_code);
-NL_API int nl_serve_dashboard(int port, const char* title);
-NL_API int nl_serve_todo(int port, const char* title);
-NL_API int nl_serve_chat(int port, const char* title);
 ```
 
 ## 日志API
@@ -361,3 +357,121 @@ NL_API const char* nl_encoding_get_system_default(void);
 **性能优化特性:**
 - ✅ 懒加载机制：功能拉起使用后自动下线，减少内存占用
 - ✅ 智能优化：仅对非ASCII字符进行转码，减少性能开销
+
+## TLS/SSL API (v2.4.0新增)
+
+```c
+// 模块信息
+nl_module_info_t* nl_tls_get_module_info(void);
+int nl_tls_init(void);
+const char* nl_tls_version(void);
+int nl_tls_is_available(void);
+
+// 上下文管理
+nl_tls_ctx_t* nl_tls_create(void);
+void nl_tls_destroy(nl_tls_ctx_t* ctx);
+
+// 配置
+int nl_tls_configure(nl_tls_ctx_t* ctx, const nl_tls_config_t* cfg);
+int nl_tls_set_verify(nl_tls_ctx_t* ctx, int verify_peer);
+
+// SSL握手
+int nl_tls_handshake(nl_tls_ctx_t* ctx, int sock);
+
+// 数据传输
+int nl_tls_send(nl_tls_ctx_t* ctx, const void* buf, size_t len);
+int nl_tls_recv(nl_tls_ctx_t* ctx, void* buf, size_t len);
+int nl_tls_close(nl_tls_ctx_t* ctx);
+
+// 状态查询
+int nl_tls_is_active(const nl_tls_ctx_t* ctx);
+const char* nl_tls_get_peer_cert(nl_tls_ctx_t* ctx);
+const char* nl_tls_strerror(int err);
+```
+
+**TLS配置结构:**
+```c
+typedef struct nl_tls_config {
+    const char*          ca_file;       // CA证书文件路径
+    const char*          ca_path;       // CA证书目录路径
+    const char*          cert_file;     // 客户端证书文件
+    const char*          key_file;      // 客户端私钥文件
+    const char*          key_pass;      // 私钥密码
+    int                  verify_peer;   // 验证对端证书(0或1)
+    int                  client_auth;   // 要求客户端认证(0或1)
+    nl_tls_protocol_t    min_proto;     // 最低协议版本
+    nl_tls_protocol_t    max_proto;     // 最高协议版本
+} nl_tls_config_t;
+```
+
+详细 API 请参考 [TLS 模块文档](TLS.md)。
+
+## MQTT API (v2.4.0新增)
+
+```c
+// 客户端管理
+nl_mqtt_client_t* nl_mqtt_create(void);
+void nl_mqtt_destroy(nl_mqtt_client_t* client);
+
+// 连接
+int nl_mqtt_connect(nl_mqtt_client_t* client,
+                    const char* host, uint16_t port,
+                    const nl_mqtt_connect_opts_t* opts,
+                    nl_mqtt_connect_callback_t on_connect);
+int nl_mqtt_disconnect(nl_mqtt_client_t* client);
+nl_mqtt_status_t nl_mqtt_get_status(const nl_mqtt_client_t* client);
+
+// 发布/订阅
+int nl_mqtt_publish(nl_mqtt_client_t* client,
+                    const char* topic,
+                    const void* payload, size_t payload_len,
+                    const nl_mqtt_pub_opts_t* opts);
+int nl_mqtt_subscribe(nl_mqtt_client_t* client,
+                      const char* topic,
+                      const nl_mqtt_sub_opts_t* opts,
+                      nl_mqtt_message_callback_t on_message,
+                      void* user_data);
+int nl_mqtt_unsubscribe(nl_mqtt_client_t* client, const char* topic);
+
+// QoS 2 辅助
+int nl_mqtt_send_pubrec(nl_mqtt_client_t* client, uint16_t packet_id);
+int nl_mqtt_send_pubrel(nl_mqtt_client_t* client, uint16_t packet_id);
+int nl_mqtt_send_pubcomp(nl_mqtt_client_t* client, uint16_t packet_id);
+
+// Keep-alive
+int nl_mqtt_ping(nl_mqtt_client_t* client);
+int nl_mqtt_handle_pingresp(nl_mqtt_client_t* client);
+
+// TLS 支持
+int nl_mqtt_set_tls(nl_mqtt_client_t* client, int enabled);
+int nl_mqtt_set_tls_cert(nl_mqtt_client_t* client,
+                         const char* ca_file,
+                         const char* cert_file,
+                         const char* key_file);
+int nl_mqtt_set_tls_insecure(nl_mqtt_client_t* client, int insecure);
+
+// 事件循环
+int nl_mqtt_handle_incoming(nl_mqtt_client_t* client);
+int nl_mqtt_handle_outgoing(nl_mqtt_client_t* client);
+int nl_mqtt_maintain(nl_mqtt_client_t* client, long timeout_ms);
+
+// 工具函数
+const char* nl_mqtt_rc_string(int return_code);
+const char* nl_mqtt_msg_type_string(nl_mqtt_msg_type_t type);
+int nl_mqtt_validate_topic(const char* topic);
+int nl_mqtt_topic_matches(const char* pattern, const char* topic);
+size_t nl_mqtt_encoded_len(size_t length);
+
+// MQTT 5.0 属性管理
+nl_mqtt_property_t* nl_mqtt_property_create(int type, int int_val, const char* str_val);
+void nl_mqtt_property_destroy(nl_mqtt_property_t* prop);
+int nl_mqtt_property_add_int(nl_mqtt_property_t** head, int type, int val);
+int nl_mqtt_property_add_str(nl_mqtt_property_t** head, int type, const char* val, size_t len);
+
+// 模块信息
+nl_module_info_t* nl_mqtt_get_module_info(void);
+const char* nl_mqtt_version(void);
+int nl_mqtt_init(void);
+```
+
+详细 API 请参考 [MQTT 模块文档](MQTT.md)。

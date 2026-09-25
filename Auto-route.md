@@ -200,7 +200,7 @@ nl_errorpage_vars_t vars = {
     .error_message = "Not Found",
     .requested_path = requested_path,
     .suggestion = suggestion,  // 传递建议
-    .server_version = "NetLeaf v2.2.0"
+    .server_version = "NetLeaf v2.4.0"
 };
 
 char* response = nl_errorpage_make_response(404, &vars);

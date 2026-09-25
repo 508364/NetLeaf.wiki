@@ -1,6 +1,6 @@
-# NetLeaf v2.2.2
+# NetLeaf v2.4.1
 
-高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。
+高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。内置TLS/SSL加密和MQTT v5.0协议支持。
 
 ## 快速链接
 
@@ -21,6 +21,8 @@
 - [LinkAgg](LinkAgg.md) - 同端口链路聚合
 - [Lang](Lang.md) - 多语言错误消息
 - [Vue](Vue.md) - Vue.js后端支持
+- [TLS](TLS.md) - TLS/SSL 加密扩展
+- [MQTT](MQTT.md) - MQTT v5.0 协议客户端
 - [Extension](Extension.md) - 扩展库开发指南
 
 ## 主要特性
@@ -44,12 +46,80 @@
 - ✅ 统一模块接口
 - ✅ 多语言错误消息（无限语言支持）
 - ✅ ASan内存检测支持
-- ✅ 动态扩展库系统（自动加载）
+- ✅ 动态扩展库系统（自动加载、热重载、搜索过滤）
 - ✅ HTTP重定向（301/302运行时切换）
 - ✅ 文件热加载（修改外部HTML/Vue/JSON后刷新立即生效）
 - ✅ 智能检测（nl_web_add_html/vue/json自动识别URL/文件/静态内容）
+- ✅ 扩展生命周期管理 API
+- ✅ 扩展批量操作 API
+- ✅ 扩展搜索过滤 API
+- ✅ 扩展元数据管理 API
+- ✅ **Lang变量替换**（`{{VAR_NAME}}`模板语法，v2.4.0）
+- ✅ **Lang条件表达式**（`== != >= <= > <`，兼容数值与字符串，v2.4.0）
+- ✅ **Lang脚本引擎回调**（可扩展接入Lua/Python/JS，v2.4.0）
+- ✅ **TLS/SSL 加密**（mbedTLS 2.28.10 LTS 内置，v2.4.0）
+- ✅ **MQTT v5.0 协议**（完整实现，v2.4.0）
+- ✅ **Lang 动态/外部变量**（provider 动态求值、环境变量绑定与 .env 导入，v2.4.1）
+- ✅ **表驱动错误码注册**（`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END`，各模块返回码接入多语言，v2.4.1）
 
 ## 更新日志
+
+### v2.4.1
+
+**Lang 模块增强:**
+- 错误码接入多语言：新增 `NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END` 宏与 `nl_lang_register_errors()`，autoroute/autocomplete/errorpage/ipc 等模块返回码统一纳入
+- 动态变量：`nl_lang_var_set_provider()` / `nl_lang_var_is_dynamic()`
+- 外部变量：`nl_lang_var_bind_env()` / `nl_lang_var_load_env()` / `nl_lang_var_load_file()`
+
+**质量与构建:**
+- 清理编译告警（多余分号、末尾换行、dllimport、格式串、未使用项等），并修复 MQTT 报文 ID 未初始化等隐患
+- 一键脚本完成全平台交叉编译：Windows(x64/x86/arm64)、Linux(13 架构)、macOS(x86_64/arm64)
+
+### v2.4.0
+
+**Lang 模块增强:**
+- 变量替换：`nl_lang_var_set/set_int/set_float/set_bool` + `nl_lang_var_get/get_int/get_float/get_bool`
+- 模板替换：`nl_lang_var_replace` — 支持 `{{VAR_NAME}}` 语法，自动 trim 空白
+- 条件表达式：`nl_lang_var_condition_eval` — 支持 `== != >= <= > <`，兼容数值与字符串
+- 脚本引擎回调：`nl_lang_register_script_engine` / `nl_lang_execute_script` — 可扩展接入 Lua/Python/JS
+- 多线程安全：全局变量读写使用 mutex 保护
+
+**TLS/SSL 扩展 (v2.4.0):**
+- 内置 mbedTLS 2.28.10 LTS 源码
+- 通用 TLS API：`nl_tls_create/destroy/configure/handshake/send/recv/close`
+- 证书管理：CA证书链、客户端证书、私钥
+- 支持 TLS 1.0 - TLS 1.3（⚠️ 不推荐使用 TLS 1.0/1.1）
+- 随机数生成器（entropy + CTR-DRBG）
+- MQTT TLS 集成：`nl_mqtt_tls_create/destroy/configure/handshake`
+- 构建选项：`-DBUILD_TLS=ON`
+
+**MQTT 模块增强（v2.4.0）:**
+- MQTT v5.0 完整协议支持
+- CONNECT/PUBLISH/SUBSCRIBE/UNSUBSCRIBE 完整实现
+- QoS 0/1/2 消息质量保障
+- MQTT 5.0 属性编码/解码
+- 主题通配符匹配（`+` 和 `#`）
+- 连接认证（用户名/密码）
+- 遗嘱消息支持
+- 客户端 ID 验证
+- 事件循环机制（maintain/connect/disconnect/ping）
+- 构建选项：`-DBUILD_MQTT=ON`
+
+**NL扩展系统 API 导出符号修复:**
+- 为 `nl_module_register` 及相关函数添加 `NL_API` 装饰符
+- 修复扩展模块链接时找不到核心库符号的问题
+
+**扩展系统 API 增强:**
+- 扩展生命周期管理：`nl_extension_init()`、`nl_extension_shutdown()`、`nl_extension_force_shutdown()`
+- 扩展状态查询：`nl_extension_is_initialized()`、`nl_extension_is_running()`、`nl_extension_get_state()`
+- 扩展信息查询：`nl_extension_get_name()`、`nl_extension_get_author()`、`nl_extension_get_description()`、`nl_extension_get_caps()`
+- 平台支持检查：`nl_extension_supports_platform()`
+- 批量操作：`nl_extension_init_all()`、`nl_extension_shutdown_all()`、`nl_extension_force_shutdown_all()`
+- 扩展搜索过滤：`nl_extension_find_by_capability()`、`nl_extension_find_by_platform()`、`nl_extension_find_by_name_pattern()`
+- 热重载支持：`nl_extension_reload()`、`nl_extension_reload_all()`
+- 元数据管理：`nl_extension_get_metadata()`、`nl_extension_set_metadata()`
+- 自动加载机制优化：支持标准符号命名约定（library_id_get_info、get_library_id_info、library_id_extension_info）
+- 所有版本号统一更新为 2.4.0
 
 ### v2.2.1
 
@@ -183,5 +253,45 @@
 ---
 
 **作者**: 508364
-**版本**: 2.2.2
+**版本**: 2.4.1
 **许可**: MIT License
+
+## 开源项目来源
+
+本项目的部分功能和实现参考了以下开源项目：
+
+| 项目 | 用途 | 许可证 | 仓库链接 |
+|------|------|--------|----------|
+| **mbedTLS** | TLS/SSL 加密库 | Apache 2.0 / GPL v2.0 | [Mbed-TLS/mbedTLS](https://github.com/Mbed-TLS/mbedTLS) |
+| **MQTT Specification** | MQTT v5.0 协议规范 | EPL-2.0 / EDL 1.0 | [mqtt.org](https://mqtt.org/) |
+| **Paho MQTT C** | MQTT C 客户端参考实现 | EPL-2.0 / EDL 1.0 | [eclipse/paho.mqtt.c](https://github.com/eclipse/paho.mqtt.c) |
+
+### mbedTLS 集成说明
+
+本项目内置了 mbedTLS 2.28.10 LTS 源码（位于 `third-party/mbedtls/`），用于提供 TLS 1.0 - TLS 1.3 加密支持：
+
+> ⚠️ **安全提示（不推荐 TLS 1.0 / 1.1）**
+> TLS 1.0 与 TLS 1.1 已被 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996) 正式废弃且不再安全，**不建议使用**。
+> NetLeaf 的 TLS 能力由**独立的 TLS 扩展库**（`netleaf_tls`，内置 mbedTLS）统一负责；保留 TLS 1.0/1.1 仅为兼容老旧对端，
+> 实际使用请将 `min_proto` 设置为 `NL_TLS_PROTO_TLS1_2` 或更高。
+
+```c
+#include "netleaf_tls.h"
+
+// 创建 TLS 上下文
+nl_tls_ctx_t* ctx = nl_tls_create();
+
+// 配置证书
+nl_tls_config_t cfg = {
+    .ca_file = "ca.crt",
+    .verify_peer = 1
+};
+nl_tls_configure(ctx, &cfg);
+
+// 建立安全连接
+nl_tls_handshake(ctx, socket_fd);
+nl_tls_send(ctx, data, len);
+nl_tls_recv(ctx, buffer, bufsize);
+```
+
+详细 API 请参考 [TLS 模块文档](TLS.md)。
