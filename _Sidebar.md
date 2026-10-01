@@ -6,6 +6,7 @@
 - [快速入门](Quickstart)
 - [安装指南](Installation)
 - [功能介绍](Features)
+- [版本变更](Changelog)
 
 ## 开发参考 | Development
 
@@ -34,7 +35,7 @@
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.4.0
+**版本**: 2.4.2
 
 **许可**: MIT License
 

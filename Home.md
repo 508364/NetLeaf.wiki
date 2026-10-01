@@ -1,4 +1,4 @@
-# NetLeaf v2.4.1
+# NetLeaf v2.4.2
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。内置TLS/SSL加密和MQTT v5.0协议支持。
 
@@ -63,6 +63,39 @@
 - ✅ **表驱动错误码注册**（`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END`，各模块返回码接入多语言，v2.4.1）
 
 ## 更新日志
+
+### v2.4.2
+
+**新增:**
+- HTTPS 拆出独立库 `netleaf_https`（纯 HTTP 的 `netleaf_http` 不依赖 TLS，HTTPS/TLS 独立成库）
+- TLS 扩展拆分：`netleaf_tls2`（mbedTLS 2.28.10）与新增 `netleaf_tls3`（mbedTLS 3.x，TLS 1.2/1.3）
+- MQTT 默认开启：`BUILD_MQTT` / `BUILD_MQTT_SERVER` 默认值 `OFF → ON`
+- 平台无关公共工具层 `nl_util`（字符串/安全/一次性初始化，收敛各扩展重复拷贝）
+- HTTP 短名转接层 `nlh_*`（长名标记 deprecated，仅对外部调用告警）
+- MQTT 服务端 + 回环回归测试 `test_mqtt_server_loopback`
+
+**变更:**
+- 测试 CMake 拆分至 `test/CMakeLists.txt`，顶层改为 `add_subdirectory(test)`，按开关裁剪链接
+- 三平台公共 HTTP 逻辑去重（`netleaf_http_common.c`）
+- 扩展注册自动依赖检查：必需依赖缺失时 `nl_extension_register` 返回 `-2`
+- `netleaf_lang` 软依赖解耦（未构建时 lang 调用点退化为 no-op）
+- 新增 LTO 选项 `NETLEAF_ENABLE_LTO`（仅加 `-flto`/`/GL /LTCG`，不提升 `-O` 等级）
+- 性能占用优化：H2 动态表指针化（每连接削减 ≈4.7 MB）、H3 回包栈缓冲复用
+
+**修复:**
+- QUIC varint 编码 8 字节档缺上界（`value ≥ 2^62` 溢出，真实 BUG）
+- H2 帧协议补全：`END_HEADERS`/`CONTINUATION`/`PUSH_PROMISE`
+- QUIC 传输层帧补全（`MAX_DATA`/`ACK`/`PING`/`CONNECTION_CLOSE` 等，RFC 9000）
+- mbedTLS 3.6 API 移植（12 处）
+- HTTP 写完不关 fd → CLOSE-WAIT（BUG-001）、epoll 事件处理（BUG-101/102）
+- UDP handler 缺对端地址（BUG-201，新增 `nl_udp_message_handler_v2`）
+- 编译器告警根除（`-Wstringop-truncation` 等，BUG-304）
+
+**验证:**
+- `test_http_frames`（H2/QUIC 回环 + 短名一致性）16/16 通过
+- `ctest` 7/7 全部通过（含 MqttServerLoopbackTest）
+
+> 完整变更与技术细节见仓库根目录 [CHANGELOG.md](../CHANGELOG.md)。
 
 ### v2.4.1
 
@@ -253,7 +286,7 @@
 ---
 
 **作者**: 508364
-**版本**: 2.4.1
+**版本**: 2.4.2
 **许可**: MIT License
 
 ## 开源项目来源

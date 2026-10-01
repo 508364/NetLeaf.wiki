@@ -252,7 +252,77 @@ int threads = nl_lazy_get_thread_count();
 - **IO密集型**: 推荐设置较大线程数（如CPU核心数的2倍）
 - **CPU密集型**: 推荐设置为CPU核心数
 
-### 10. 编码动态适配
+### 10. 反向代理（数据驱动事件引擎，**Beta**）
+
+> ⚠️ **Beta 阶段**：反向代理引擎已实现完整功能，但 API 与行为可能在后续版本调整。
+> 三平台实现：Linux `epoll` / macOS `kqueue` / Windows `IOCP`（`select` 作为兼容回退）。
+> **混合路由支持**：同一 Web 服务器可同时启用 `proxy + static + content + redirect + file` 路由，
+> 引擎内部统一处理，彻底消除早期"proxy 路由激活后其它路由返回 501"的限制。
+
+NetLeaf 的 Web 反向代理已升级为**数据驱动的异步并行事件引擎**：不
+为每个连接建立独立对象，而是把连接状态编码为 **8 位无状态字节（
+`pr_state`）** + 一组按设备动态定容的**整数 ring buffer 数组**（`pr_fd_client` /
+`pr_fd_upstream` / `pr_route_idx` / `pr_hbuf` / `pr_hbuf_out` / `pr_hdr_len` /
+`pr_remain` / `pr_free`）。**单线程**通过 I/O 多路复用一次泵多个连接，彻底
+摆脱旧版"并发 ≈ worker 数"的瓶颈，同时保持极低 CPU / 内存占用。
+
+**多路复用后端（按平台自动选择）:**
+
+| 平台 | 后端 | 索引携带方式 | 空闲退避 |
+|------|------|--------------|----------|
+| Linux | `epoll` | `event.data.u32` 编码 idx + 方向位 | `epoll_wait` 1000ms |
+| macOS | `kqueue` | `kevent.udata` 编码 idx + 方向位 | `kevent` 1s |
+| Windows | `IOCP` 完成端口 | `AcceptEx` 预 post + `GetQueuedCompletionStatus` 分发 | 200ms 退避 |
+
+**极低占用设计:**
+- 所有 fd（listen / 客户端 / 上游）一律**非阻塞**（`O_NONBLOCK` /
+  `ioctlsocket(FIONBIO)`），事件驱动、忙时零等待。
+- 空闲时退避超时（Linux/macOS 1s、Windows 200ms），无连接时近乎零 CPU。
+- **单线程**引擎：`nl_web_start` 检测到 proxy 路由时直接起 1 个引擎线程，
+  **不分配 worker 池**；无 proxy 路由时回退到原有 worker 池，行为不变。
+- `pr_remain` 记录每方向"已收待发余量"，先补发上次 `EAGAIN` /
+  `WSAEWOULDBLOCK` 未发完的部分再读新数据，杜绝半包丢数据。
+
+**ring 容量按设备动态调整（三平台统一）:**
+- Linux / macOS / Windows：`逻辑核数 × 64`，下限 64、上限 4096（1 核=64、8 核=512、
+  16 核=1024，高压 4096）。
+- Windows 采用 IOCP 内核完成端口，**不受 `FD_SETSIZE` 硬上限约束**；4096 为工程
+  保护值（防低内存设备爆掉），需要可按需调大。
+
+**上游协议分流**（`upstream` 前缀决定）:
+- `tcp://host:port` —— 纯字节透传，不解协议。
+- `http://` / `https://` —— 重组 request line + `Host` /
+  `X-Forwarded-For` / `Connection: close` 头，透传原始 header / body。
+
+**用法:**
+```c
+#include "netleaf.h"
+
+int main(void) {
+    nl_web_server_t* server = nl_web_create(8080);
+    // 把 /api/ 透明转发到上游 API 服务（自动走数据驱动引擎）
+    nl_web_add_proxy(server, "/api/", "http://127.0.0.1:9000");
+    // TCP 上游（如 Redis）
+    nl_web_add_proxy(server, "/cache/", "tcp://127.0.0.1:6379");
+    nl_web_start(server);   // 有 proxy 路由时单线程引擎自动拉起
+    nl_web_stop(server);
+    nl_web_destroy(server);
+    return 0;
+}
+```
+
+**引擎接线细节:**
+- `nl_web_start` 持锁遍历 `routes`，发现任意 `NL_ROUTE_TYPE_PROXY` 即起引擎
+  线程（`pthread_create` / `CreateThread` 包装 `nl_web_proxy_engine`）。
+- **混合路由统一分发**（v2.4.2 修复）：引擎内对四种路由类型做完整分发，
+  非 proxy 路由（REDIRECT / FILE / CONTENT）临时把 fd 切阻塞处理后立即 close +
+  释放 slot，proxy 路由保持非阻塞走引擎 pump 链路，彻底消除早期"proxy 路由
+  激活后其它路由返回 501"的限制；路由查找走引擎内锁保护的 `pr_lookup_route_idx`。
+- `nl_web_stop` 关闭 listen socket 后 join 引擎线程；引擎正常退出时已自行
+  `close` 全部活跃连接并逐字段 `free` ring。stop / destroy 额外做兜底
+  清理（防 `TerminateThread` 路径残留），保证无泄漏。
+
+### 11. 编码动态适配
 
 实现"见人说人话，见鬼说鬼话"的智能编码协商机制。
 
