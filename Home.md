@@ -1,4 +1,4 @@
-# NetLeaf v2.4.2
+# NetLeaf v3.0.0
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。内置TLS/SSL加密和MQTT v5.0协议支持。
 
@@ -29,7 +29,7 @@
 
 - ✅ 跨平台支持（Windows/Linux/macOS）
 - ✅ 多架构支持（x86, x64, ARM, ARM64, RISC-V, etc.）
-- ✅ HTTP/1.1 + HTTP/2 + HTTP/3 (QUIC)
+- ✅ HTTP/1.1 + HTTP/2（HTTP/3/QUIC 已拆分为独立 `quic` 扩展，开发暂缓）
 - ✅ TCP + UDP 套接字
 - ✅ WebSocket 支持
 - ✅ JSON + TOML 解析
@@ -63,6 +63,38 @@
 - ✅ **表驱动错误码注册**（`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END`，各模块返回码接入多语言，v2.4.1）
 
 ## 更新日志
+
+### v3.0.0
+
+> 大版本升级（2.4.2 → 3.0.0），涵盖 Web 引擎全异步重构、HTTP/2 补完、HTTPS/2、Windows 全 IOCP 化。
+
+**Web 引擎（P1-P12 全异步重构）:**
+- 新增 `nl_web_engine_t` 全异步引擎：每连接状态机 + 数据驱动事件循环，输出走 outbuf + 异步续写；流式 body 64KB 分块，未知长度走 chunked
+- 多实例：Linux/macOS `SO_REUSEPORT` 多引擎，Windows 多 IOCP 消费线程；空闲超时扫描默认 30s（slowloris 防护）
+- P8 压测：修复引擎多实例 running 竞态（QPS 1-2 → 19048）、`realpath` 缓冲溢出；PROXY 场景引擎超 legacy 池，10MB 文件 RSS -97%
+- P10 sendfile 零拷贝：Linux `sendfile()` / macOS BSD `sendfile()` / Windows `TransmitFile`，10MB 内文件实测提升 3.3~5.9x
+- P11 三平台对齐：macOS 引擎子结构/多实例/空闲扫描/BSD sendfile；Windows 空闲扫描、conn_id 竞态防护、TransmitFile
+- P12 测试体系：9 个集成用例；ASan/TSan 23/23、Windows 17/17 全过；修复 HEAD body 抑制、stop 顺序、TSan 竞争等 6 处
+- API 补齐：Linux/macOS `nl_web_validate_encoding` / `set/get_redirect_type`；Windows `nl_web_add_html_file` / `add_redirect_302`
+
+**HTTP/2 协议层补完:**
+- RFC 7541 Huffman 编解码、HPACK 双向动态表（修复字面量长度混读 BUG）
+- 流状态机 `NL_H2_ST_*`、`h2_send_rst_stream` / `h2_send_goaway`、修复 HPACK 动态表泄漏；`test_http_frames` 47 断言全过
+
+**HTTPS/2:**
+- 新增 `nlh_tls_server_*` 系列 API：TLS 服务端 + ALPN h2 协商分流，H2 over TLS；修复 enable_tls 越界写
+
+**QUIC 拆分:**
+- QUIC/HTTP3 全部从主库拆出，与原 `quictls` 扩展合并为独立 `quic` 扩展（`src/quic/`，`BUILD_QUIC` 默认 OFF）
+  - 原主库 H3/QUIC 纯逻辑整体迁入 `quic_h3_legacy.c`（封存、暂不开发）
+  - 主库只保留 HTTP/1.1 + HTTP/2
+
+**Windows 通用服务器全 IOCP 化（worker 池彻底废弃）:**
+- TCP/HTTP/WEBSOCKET 路径改为 AcceptEx 预 post + 每连接 OVERLAPPED WSARecv + GetQueuedCompletionStatus 完成线程驱动
+- 连接槽位状态机（FREE→ACTIVE→PROCESSING→FREE/CLOSING），槽位上限 1024，30s 空闲断开
+- `NL_OPT_CONCURRENCY` / `nl_server_set_concurrency` 语义变为 **IOCP 完成线程数**（1..64，默认 4；Linux/macOS 仍为 worker 池大小）
+- UDP 改为 **16 槽 IOCP 接收环**（多槽 outstanding WSARecvFrom）：handler 同步执行期间其余槽位仍由内核异步填充，消除 handler 慢时突发丢包；槽位内存活到 closesocket 之后释放
+- 修复 AcceptEx 地址缓冲传 NULL+0 / lpBytesReceived 指向栈变量导致的 10014 (WSAEFAULT) 与栈损坏
 
 ### v2.4.2
 
@@ -287,7 +319,7 @@
 
 **作者**: 508364
 **版本**: 2.4.2
-**许可**: MIT License
+**许可**: BSD 3-Clause License
 
 ## 开源项目来源
 

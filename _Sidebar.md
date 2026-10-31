@@ -6,7 +6,6 @@
 - [快速入门](Quickstart)
 - [安装指南](Installation)
 - [功能介绍](Features)
-- [版本变更](Changelog)
 
 ## 开发参考 | Development
 
@@ -26,6 +25,7 @@
 - [Vue](Vue) - Vue.js后端支持
 - [Extension](Extension) - 扩展库开发指南
 - [TLS](TLS) - TLS/SSL 加密扩展
+- [QUIC-TLS](QUIC-TLS) - 自研 QUIC/HTTP3 扩展（`quic`，开发暂缓）
 - [MQTT](MQTT) - MQTT v5.0 协议客户端
 - [MQTT-Server](MQTT-Server) - MQTT v5.0 协议服务端（Broker）
 

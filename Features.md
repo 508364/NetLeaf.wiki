@@ -24,9 +24,30 @@ NetLeaf支持Windows和Linux平台，以及多种CPU架构(已验证)：
 
 - **HTTP/1.1**: 完整支持
 - **HTTP/2**: 多路复用、头部压缩
-- **HTTP/3 (QUIC)**: 基于QUIC的下一代协议
+- **HTTP/3 (QUIC)**: 已拆分为独立 `quic` 扩展（`BUILD_QUIC=ON`），开发暂缓
 - **WebSocket**: 实时双向通信
 - **TCP/UDP**: 原始套接字支持
+
+#### 2.1 通用服务器并发模型（v3.0.0 Windows 全 IOCP 化）
+
+`nl_server_*` 通用服务器（TCP/HTTP/WEBSOCKET）在 Windows 上已**彻底废弃 worker 池**，改为全 IOCP：
+
+| 平台 | TCP/HTTP/WEBSOCKET 后端 | UDP 接收路径 |
+|------|------------------------|--------------|
+| Windows | IOCP：AcceptEx 预 post + 每连接 OVERLAPPED WSARecv + `GetQueuedCompletionStatus` 完成线程驱动 | **16 槽 IOCP 接收环**（多条 outstanding WSARecvFrom） |
+| Linux | epoll / worker 池 | 单线程 recvfrom 循环 |
+| macOS | kqueue / worker 池 | 单线程 recvfrom 循环 |
+
+**Windows TCP/HTTP/WEBSOCKET 要点:**
+- 连接槽位状态机 `FREE → ACTIVE → PROCESSING → FREE`（`CLOSING` = 空闲扫描已关闭、等 aborted 完成回收），上限 1024 连接，30s 空闲断开。
+- `NL_OPT_CONCURRENCY` / `nl_server_set_concurrency` 语义 = **IOCP 完成线程数**（listener 自身为线程 0，1..64，默认 4）。
+- handler 的 `*response` 必须堆分配（服务端会 `free()`）。
+
+**Windows UDP 接收环（消除 handler 慢时丢包）:**
+- 旧版单缓冲在 handler 同步执行期间零 outstanding，突发 datagram 仅靠内核 socket 队列兜底，易溢出丢包。
+- 新版 16 槽接收环：handler 处理第 k 个 datagram 期间，其余槽位仍由内核异步填充，突发吸收上限 = 16 个已缓冲 datagram + socket 队列。
+- 槽位内存活到 `closesocket` 之后才释放（closesocket 会以 aborted 完成写回各槽 OVERLAPPED）。
+- v2 handler（`nl_server_set_udp_handler_v2`）附带对端地址/端口，可直接 echo 回包。
 
 ### 3. Web服务器功能
 
