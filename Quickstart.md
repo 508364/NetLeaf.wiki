@@ -23,10 +23,10 @@ build.bat arm64    // ARM64
 
 ```bash
 # Linux - 自动检测可用交叉编译工具链
-./build_all_linux.sh
+./build_all.sh
 
 # Windows
-build_all_windows.bat
+build_all.bat
 ```
 
 ## 第一个示例
@@ -124,74 +124,75 @@ int main() {
 ### 构建 TLS 扩展
 
 ```powershell
-# 构建包含 TLS 的版本
+# TLS3 扩展（mbedTLS 3.x）默认开启；TLS2 扩展（mbedTLS 2.28.10）按需打开
 mkdir build_with_tls
 cd build_with_tls
-cmake .. -DBUILD_TLS=ON
+cmake .. -DBUILD_TLS3=ON -DBUILD_TLS=ON
 cmake --build . --config Release
 ```
 
 ### 第一个 TLS 程序
 
 ```c
-#include "netleaf_tls.h"
+#include "netleaf_tls3.h"   /* 或 netleaf_tls2.h，前缀换成 nl_tls2_ */
 #include <stdio.h>
 
 int main() {
-    // 初始化 TLS
-    nl_tls_init();
+    /* 初始化 TLS */
+    nl_tls3_init();
 
-    // 创建 TLS 上下文
-    nl_tls_ctx_t* ctx = nl_tls_create();
+    /* 创建 TLS 上下文 */
+    nl_tls3_ctx_t* ctx = nl_tls3_create();
 
-    // 配置 TLS（加载 CA 证书）
-    nl_tls_config_t cfg = {0};
-    cfg.ca_chain = "ca.crt";
+    /* 配置 TLS（加载 CA 证书） */
+    nl_tls3_config_t cfg = {0};
+    cfg.ca_file = "ca.crt";
     cfg.verify_peer = 1;
-    nl_tls_configure(ctx, &cfg);
+    nl_tls3_configure(ctx, &cfg);
 
-    // 连接并握手
+    /* 连接并握手（带超时） */
     int sock = /* 已建立的 socket */;
-    nl_tls_handshake(ctx, sock);
+    nl_tls3_handshake_ex(ctx, sock, 10000);
 
-    // 安全通信
-    nl_tls_send(ctx, "Hello Secure!", 13);
+    /* 安全通信 */
+    nl_tls3_send(ctx, "Hello Secure!", 13);
 
-    // 清理
-    nl_tls_close(ctx);
-    nl_tls_destroy(ctx);
-    nl_tls_shutdown();
+    /* 清理（close 只解绑，不关闭外部 fd） */
+    nl_tls3_close(ctx);
+    nl_tls3_destroy(ctx);
 
     return 0;
 }
 ```
 
+> 事件循环场景请开启非阻塞模式 `nl_tls3_set_nonblocking(ctx, 1)`，
+> 握手/收发返回 `NL_TLS3_WANT_READ` / `NL_TLS3_WANT_WRITE` 后等 socket 就绪再重试，详见 [TLS](TLS.md)。
+
 ### 多语言错误消息
 
 ```c
-#include "netleaf_tls.h"
+#include "netleaf_tls3.h"
 #include "netleaf_lang.h"
 #include <stdio.h>
 
 int main() {
-    nl_tls_init();
+    nl_tls3_init();
 
-    // 设置中文
+    /* 设置中文 */
     nl_lang_set("zh_cn");
 
-    nl_tls_ctx_t* ctx = nl_tls_create();
-    nl_tls_config_t cfg = {0};
-    cfg.ca_chain = "nonexistent.crt";  // 故意使用错误路径
+    nl_tls3_ctx_t* ctx = nl_tls3_create();
+    nl_tls3_config_t cfg = {0};
+    cfg.ca_file = "nonexistent.crt";  /* 故意使用错误路径 */
 
-    int ret = nl_tls_configure(ctx, &cfg);
-    if (ret != NL_TLS_OK) {
-        // 获取多语言错误消息
-        const char* msg = nl_lang_get_error(NL_LIB_TLS, ret);
+    int ret = nl_tls3_configure(ctx, &cfg);
+    if (ret != NL_TLS3_OK) {
+        /* 获取多语言错误消息 */
+        const char* msg = nl_lang_get_error(0x0007 /* NL_LIB_TLS3 */, ret);
         printf("错误: %s (原始码: %d)\n", msg, ret);
-        // 输出: 错误: CA证书无效或不存在 (原始码: -2)
     }
 
-    nl_tls_destroy(ctx);
+    nl_tls3_destroy(ctx);
     return 0;
 }
 ```

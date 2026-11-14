@@ -1,12 +1,17 @@
 <img src="./Logo.svg" width="50" height="50" align="left"> 
 
-### **NetLeaf v2.2.2**
+### **NetLeaf v3.0.1**
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器
 
 **平台支持:**
 - ✅ Windows (IOCP) - 完全支持
 - ✅ Linux (epoll) - 完全支持
 - ✅ macOS (kqueue) - 完全支持
+
+**v3.0.1 更新:**
+- LinkAgg 反向数据池（宿主主动拉取，超时重试 + 健康标记）
+- TLS2/TLS3 非阻塞异步模式（`WANT_READ` / `WANT_WRITE`）
+- LinkAgg 三平台实现合并为单份共享核心（`netleaf_linkagg_core.c`）
 
 **重要变更 (v2.2.2):**
 - ⚠️ 静态库已不再支持，仅提供动态库（DLL/SO）
@@ -53,10 +58,10 @@ chmod +x build.sh
 
 ```bash
 # Linux - 自动检测可用交叉编译工具链
-./build_all_linux.sh
+./build_all.sh
 
 # Windows
-build_all_windows.bat
+build_all.bat
 ```
 
 ## 输出位置
@@ -795,40 +800,46 @@ int main() {
 
 ### 4. IPC 模块 (netleaf_ipc)
 
-**功能：** 进程间通讯服务，支持 Windows Named Pipe 和 Linux Unix Domain Socket。
+**功能：** 进程间通讯服务，支持 Windows Named Pipe、Linux Unix Domain Socket、macOS TCP 回环。
 
 **特性：**
 - 服务端监听和客户端连接
-- 跨进程数据传输
+- 跨进程数据传输（三平台统一为原始字节流语义，无内建帧封装）
 - 线程安全设计
 - 数据回调、连接/断开回调
+- Windows 命名管道为字节模式（`PIPE_TYPE_BYTE`，64KB 缓冲）
 
 **平台支持：**
 - ✅ Windows - Named Pipe
 - ✅ Linux - Unix Domain Socket
-- ❌ macOS - 不支持
+- ✅ macOS - TCP 回环（endpoint 形如 `127.0.0.1:PORT`）
 
 **路径格式：**
 - Windows: `\\.\pipe\<name>`
 - Linux: 文件系统路径（如 `/tmp/ipc_socket`）
+- macOS: `127.0.0.1:PORT` 或纯端口号 `PORT`
 
 **构建选项：** `BUILD_IPC=ON` (默认)
 
 ### 5. LinkAgg 模块 (netleaf_linkagg)
 
-**功能：** 同端口链路聚合，单端口监听转发到多个后端。
+**功能：** 同端口链路聚合 + 反向数据池：单端口监听，接入请求按端点入池，由宿主程序主动拉取处理。
 
 **特性：**
 - 负载均衡策略: Round Robin, Random, Least Connections, Weighted Round Robin
-- 支持 HTTP 和 IPC 后端
+- 反向拉取模型: `nl_lagg_pull()` / `nl_lagg_request_respond()`，超时重试一次后标记节点异常（503）
+- 跨进程数据池服务（`FETCH`/`RESP` 协议，`nl_lagg_get_pool_endpoint`）
+- HTTP 直连后端 + IPC 拉取型后端
 - 同端口路由聚合
 - 后端数量限制: 512个（索引 0-511）
 - 端口 ID 格式: `xxx.xxx`
+- 单请求上限: 8MB；默认拉取超时 2000ms、重试 1 次
+- 三平台共享同一份核心实现（`src/linkagg/netleaf_linkagg_core.c`）
 
 **平台支持：**
-- ✅ Windows - 需要 IPC 模块支持
-- ✅ Linux - 需要 IPC 模块支持
-- ❌ macOS - 不支持（依赖 IPC 模块）
+- ✅ Windows - 数据池端点 `\\.\pipe\netleaf_lagg_<port>`
+- ✅ Linux - 数据池端点 `/tmp/netleaf_lagg_<port>.sock`
+- ✅ macOS - 数据池端点 `127.0.0.1:<自动分配端口>`
 
 **状态：** Beta 版本
 

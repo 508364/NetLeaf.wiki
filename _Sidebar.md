@@ -20,11 +20,11 @@
 - [Auto-route](Auto-route) - 自动路由建议
 - [ErrorPage](ErrorPage) - 自定义错误页面模板
 - [IPC](IPC) - 进程间通讯服务
-- [LinkAgg](LinkAgg) - 同端口链路聚合
+- [LinkAgg](LinkAgg) - 同端口链路聚合 + 反向数据池
 - [Lang](Lang) - 多语言错误消息
 - [Vue](Vue) - Vue.js后端支持
 - [Extension](Extension) - 扩展库开发指南
-- [TLS](TLS) - TLS/SSL 加密扩展
+- [TLS](TLS) - TLS/SSL 加密扩展（netleaf_tls2 / netleaf_tls3，支持非阻塞异步）
 - [QUIC-TLS](QUIC-TLS) - 自研 QUIC/HTTP3 扩展（`quic`，开发暂缓）
 - [MQTT](MQTT) - MQTT v5.0 协议客户端
 - [MQTT-Server](MQTT-Server) - MQTT v5.0 协议服务端（Broker）
@@ -35,7 +35,7 @@
 
 **作者**: [508364](https://github.com/508364)
 
-**版本**: 2.4.2
+**版本**: 3.0.1
 
 **许可**: MIT License
 

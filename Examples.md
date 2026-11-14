@@ -174,67 +174,80 @@ int main() {
 ## 9. TLS 加密通信
 
 ```c
-#include "netleaf_tls.h"
+#include "netleaf_tls3.h"   /* 或 netleaf_tls2.h，前缀换成 nl_tls2_ */
 #include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
 
 int main() {
-    // 初始化 TLS
-    nl_tls_init();
-    
-    // 创建 TLS 上下文
-    nl_tls_ctx_t* ctx = nl_tls_create();
+    /* 初始化 TLS */
+    nl_tls3_init();
+
+    /* 创建 TLS 上下文 */
+    nl_tls3_ctx_t* ctx = nl_tls3_create();
     if (!ctx) {
         printf("Failed to create TLS context\n");
         return 1;
     }
-    
-    // 配置 TLS
-    nl_tls_config_t cfg = {0};
-    cfg.protocol = NL_TLS_PROTOCOL_TLSV1_2;
+
+    /* 配置 TLS（客户端角色） */
+    nl_tls3_config_t cfg = {0};
     cfg.verify_peer = 1;
-    
-    // 加载 CA 证书
-    cfg.ca_chain = "ca.crt";
-    
-    // 配置密码套件
-    cfg.ciphers = "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256";
-    
-    int ret = nl_tls_configure(ctx, &cfg);
-    if (ret != NL_OK) {
-        printf("TLS configure failed: %s\n", nl_tls_strerror(ret));
+    cfg.handshake_timeout_ms = 10000;
+    cfg.min_proto = NL_TLS3_PROTO_TLS1_2;   /* 不推荐 TLS 1.0/1.1 */
+    cfg.max_proto = NL_TLS3_PROTO_TLS1_3;
+
+    /* 加载 CA 证书 */
+    cfg.ca_file = "ca.crt";
+
+    int ret = nl_tls3_configure(ctx, &cfg);
+    if (ret != NL_TLS3_OK) {
+        printf("TLS configure failed: %s\n", nl_tls3_strerror(ret));
     }
-    
-    // 建立连接
+
+    /* 建立连接 */
     int sock = socket(AF_INET, SOCK_STREAM, 0);
-    // ... 连接服务器代码 ...
-    
-    ret = nl_tls_handshake(ctx, sock);
-    if (ret != NL_OK) {
-        printf("TLS handshake failed: %s\n", nl_tls_strerror(ret));
+    /* ... 连接服务器代码 ... */
+
+    /* 握手（带超时） */
+    ret = nl_tls3_handshake_ex(ctx, sock, 10000);
+    if (ret != NL_TLS3_OK) {
+        printf("TLS handshake failed: %s\n", nl_tls3_strerror(ret));
     }
-    
-    // 安全通信
+
+    /* 安全通信 */
     const char* msg = "Hello, TLS!";
-    nl_tls_send(ctx, msg, strlen(msg));
-    
+    nl_tls3_send(ctx, msg, strlen(msg));
+
     char buf[256];
-    nl_tls_recv(ctx, buf, sizeof(buf) - 1);
+    nl_tls3_recv(ctx, buf, sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
     printf("Received: %s\n", buf);
-    
-    // 获取对端证书信息
-    const char* peer_cert = nl_tls_get_peer_cert(ctx);
+
+    /* 获取对端证书信息 */
+    const char* peer_cert = nl_tls3_get_peer_cert(ctx);
     if (peer_cert) {
         printf("Peer cert: %s\n", peer_cert);
     }
-    
-    // 清理
-    nl_tls_close(ctx);
-    nl_tls_destroy(ctx);
-    nl_tls_shutdown();
-    
+
+    /* 清理（close 只解绑，不关闭外部 fd） */
+    nl_tls3_close(ctx);
+    nl_tls3_destroy(ctx);
+
     return 0;
 }
+```
+
+**非阻塞异步（事件循环）变体：**
+
+```c
+nl_tls3_set_nonblocking(ctx, 1);
+
+int ret = nl_tls3_handshake_ex(ctx, sock, 0);
+if (ret == NL_TLS3_OK) {              /* 握手完成 */ }
+else if (ret == NL_TLS3_WANT_READ)   { /* 等可读后重试 */ }
+else if (ret == NL_TLS3_WANT_WRITE)  { /* 等可写后重试 */ }
+else                                  { /* 真正的错误 */ }
 ```
 
 ## 10. MQTT 基础使用

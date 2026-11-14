@@ -1,284 +1,195 @@
-# NetLeaf TLS/SSL 扩展库
+# TLS 加密模块（TLS2 / TLS3 扩展）
 
 ## 概述
 
-`netleaf_tls` 是 NetLeaf 的 TLS/SSL 加密扩展库，基于内置的 **mbedTLS 2.28.10 LTS** 源码实现。作为独立的基础扩展库，它可被其他协议模块（如 MQTT、HTTP 等）通过 NL扩展系统调用。
+NetLeaf 的 TLS 能力由两个**独立可选扩展**提供，均基于 mbedTLS：
 
-## 架构说明
+| 扩展 | 头文件 | 库名 | mbedTLS 版本 | 支持协议 | 构建选项 |
+|------|--------|------|--------------|----------|----------|
+| TLS2 | `include/netleaf_tls2.h` | `netleaf_tls2` | 2.28.10 LTS | TLS 1.0 ~ 1.3 | `BUILD_TLS`（默认 OFF） |
+| TLS3 | `include/netleaf_tls3.h` | `netleaf_tls3` | 3.x | TLS 1.2 / 1.3 | `BUILD_TLS3`（默认 ON） |
+
+两者 API 形态一致，仅前缀不同（`nl_tls2_*` / `nl_tls3_*`），可按需启用其一或同时启用。
+
+- 纯 HTTP 模块 `netleaf_http` **不依赖 TLS**；需要加密时启用 HTTPS 扩展 `netleaf_https`。
+- 两个扩展均为动态库（DLL/SO/DYLIB），通过扩展系统注册，可被主库及其它扩展调用。
+
+---
+
+## 特性
+
+- TLS 1.2 / 1.3（TLS2 扩展向下兼容 TLS 1.0 / 1.1）
+- 服务端与客户端双向支持（握手、收发、优雅关闭）
+- 证书 / 私钥 / CA 链加载，客户端证书校验（`set_verify`）
+- SNI（主机名设置 + 服务端 SNI 回调）、ALPN 协商
+- PSK 密钥、CRL、会话票据 / 会话缓存（`get_session` / `set_session` / `session_reused`）
+- DTLS 开关（`set_dtls`）
+- 密码套件自定义（`set_ciphersuites`）
+- **非阻塞异步模式**（v3.0.1 新增，见下文）
+- 协议版本 / 密码套件查询（`get_proto_version` / `get_ciphersuite`）
+
+---
+
+## API 参考（以 TLS3 为例，TLS2 将 `nl_tls3_` 换成 `nl_tls2_`）
+
+### 生命周期与配置
+
+```c
+int         nl_tls3_init(void);
+const char* nl_tls3_version(void);
+int         nl_tls3_is_available(void);
+
+nl_tls3_ctx_t* nl_tls3_create(void);
+void           nl_tls3_destroy(nl_tls3_ctx_t* ctx);
+
+int nl_tls3_configure(nl_tls3_ctx_t* ctx, const nl_tls3_config_t* cfg);
+int nl_tls3_set_verify(nl_tls3_ctx_t* ctx, int verify_peer);
+int nl_tls3_set_hostname(nl_tls3_ctx_t* ctx, const char* hostname);
+int nl_tls3_set_dtls(nl_tls3_ctx_t* ctx, int enable);
+int nl_tls3_set_alpn(nl_tls3_ctx_t* ctx, const char* const* protocols);
+const char* nl_tls3_get_alpn(nl_tls3_ctx_t* ctx);
+int nl_tls3_set_ciphersuites(nl_tls3_ctx_t* ctx, const int* ciphersuites);
+int nl_tls3_set_psk(nl_tls3_ctx_t* ctx, const unsigned char* psk, ...);
+int nl_tls3_set_crl(nl_tls3_ctx_t* ctx, const char* crl_file);
+int nl_tls3_set_session_tickets(nl_tls3_ctx_t* ctx, int enable);
+int nl_tls3_set_session_cache(nl_tls3_ctx_t* ctx, int max_entries);
+int nl_tls3_add_cert(nl_tls3_ctx_t* ctx, const char* name, ...);
+int nl_tls3_set_sni_callback(nl_tls3_ctx_t* ctx, nl_tls3_sni_cb cb, void* user_data);
+```
+
+### 握手与数据传输
+
+```c
+int nl_tls3_handshake(nl_tls3_ctx_t* ctx, int sock);                       // 同步阻塞
+int nl_tls3_handshake_ex(nl_tls3_ctx_t* ctx, int sock, int timeout_ms);    // 带超时
+
+int nl_tls3_send(nl_tls3_ctx_t* ctx, const void* buf, size_t len);
+int nl_tls3_recv(nl_tls3_ctx_t* ctx, void* buf, size_t len);
+int nl_tls3_close(nl_tls3_ctx_t* ctx);
+```
+
+### 会话与查询
+
+```c
+int         nl_tls3_get_session(nl_tls3_ctx_t* ctx, nl_tls3_session_t** out);
+int         nl_tls3_set_session(nl_tls3_ctx_t* ctx, const nl_tls3_session_t* session);
+void        nl_tls3_session_free(nl_tls3_session_t* session);
+int         nl_tls3_session_reused(const nl_tls3_ctx_t* ctx);
+int         nl_tls3_is_active(const nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_peer_cert(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_proto_version(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_ciphersuite(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_strerror(int err);
+```
+
+---
+
+## 异步（非阻塞）模式
+
+默认为**同步模式**：`handshake_ex` / `send` / `recv` 内部使用 `select` 等待直到完成，适合简单线程模型。
+
+在高并发事件循环（epoll / kqueue / IOCP）下同步等待会阻塞线程，可开启异步模式：
+
+```c
+nl_tls3_set_nonblocking(ctx, 1);          // 开启
+int state = nl_tls3_is_nonblocking(ctx);  // 查询
+```
+
+开启后：
+
+- 底层 socket 被设为非阻塞；
+- `handshake_ex` **单步推进**握手状态机，可反复调用直到成功；
+- `send` / `recv` 只做一次 I/O 尝试，不内部等待；
+- 需要更多 I/O 时返回**期望码**（不是错误）：
+
+| 返回值 | 含义 |
+|--------|------|
+| `NL_TLS3_WANT_READ`（-20） | 需要等 socket 可读后重试 |
+| `NL_TLS3_WANT_WRITE`（-21） | 需要等 socket 可写后重试 |
+
+调用方据此把 socket 的读/写事件注册回事件循环，就绪后再次调用即可，**不会阻塞调用线程**。
+
+```c
+// 事件循环中的典型用法
+nl_tls3_set_nonblocking(ctx, 1);
+
+int ret = nl_tls3_handshake_ex(ctx, sock, 0);
+if (ret == NL_TLS3_OK) {
+    /* 握手完成 */
+} else if (ret == NL_TLS3_WANT_READ) {
+    poller_watch(sock, POLL_IN);   /* 等可读后再调用 */
+} else if (ret == NL_TLS3_WANT_WRITE) {
+    poller_watch(sock, POLL_OUT);  /* 等可写后再调用 */
+} else {
+    /* 真正的错误 */
+}
+```
+
+> 同步模式下 `WANT_READ` / `WANT_WRITE` 也可能作为 mbedTLS 底层错误透出；
+> 开启异步模式后它们就是正常的"稍后重试"信号。未开启异步时行为与旧版保持一致。
+
+---
+
+## 构建选项
+
+| 选项 | 默认 | 说明 |
+|------|------|------|
+| `BUILD_TLS` | `OFF` | 构建 `netleaf_tls2`（mbedTLS 2.28.10，TLS 1.0-1.3） |
+| `BUILD_TLS3` | `ON` | 构建 `netleaf_tls3`（mbedTLS 3.x，TLS 1.2/1.3） |
+
+```bash
+cmake -B build -DBUILD_TLS3=ON -DBUILD_TLS=ON   # 同时启用两套 TLS 扩展
+```
+
+> 两套扩展各自内嵌不同主版本的 mbedTLS，可在同一工程中并存。
+
+---
+
+## 架构
 
 ```mermaid
 flowchart TD
-    TLS["netleaf_tls.dll<br/>TLS/SSL 基础扩展库<br/>———————<br/>• mbedtls 内置源码 (third-party/mbedtls/)<br/>• 通用 TLS/SSL 功能<br/>• 可作为标准库被其他模块调用"]
-    MQTT["netleaf_mqtt.dll<br/>MQTT 协议扩展库<br/>———————<br/>• netleaf_mqtt.c (MQTT 核心功能)<br/>• netleaf_mqtt_tls.c (MQTT TLS 功能)<br/>• 依赖 netleaf_tls (可选)"]
-    TLS -->|可被调用| MQTT
+    APP["应用 / HTTPS 扩展 (netleaf_https)"] --> T2["netleaf_tls2 (nl_tls2_*)"]
+    APP --> T3["netleaf_tls3 (nl_tls3_*)"]
+    T2 --> M2["mbedTLS 2.28.10 LTS"]
+    T3 --> M3["mbedTLS 3.x"]
+    MQTT["netleaf_mqtt_tls"] --> T3
+    T3 --> S["TCP Socket"]
+    T2 --> S
+    style T2 fill:#ffe0b2
+    style T3 fill:#c8e6c9
 ```
 
-**关键说明**：
-- `netleaf_tls.dll` 是独立的 TLS/SSL 基础扩展库
-- MQTT TLS 功能包含在 `netleaf_mqtt.dll` 中，不是独立的模块
-- 其他协议模块（如未来的 HTTP、FTP 等）也可以调用 `netleaf_tls.dll` 的功能
-- 通过 CMake 的 `BUILD_TLS` 选项控制是否编译 TLS 功能
+---
 
-## 依赖项
+## 与其它模块的关系
 
-- mbedTLS 2.28.10 LTS（已内置于 `third-party/mbedtls/`）
-- 无需单独安装 mbedTLS
+- **HTTPS**：`netleaf_https` 负责在 HTTP 之上叠加 TLS，底层调用本扩展。
+- **MQTT TLS**：`netleaf_mqtt_tls` 通过 `nl_mqtt_server_tls_accept()` 走 `handshake_ex` 完成服务端握手。
+- **LinkAgg / IPC**：本身不涉及 TLS；如需加密，可在外层套 HTTPS 扩展。
 
-## API 概览
+---
 
-### 模块信息
+## 最佳实践
 
-```c
-// 获取 TLS 模块信息
-nl_module_info_t* nl_tls_get_module_info(void);
+1. **同步场景**用 `handshake_ex(ctx, sock, timeout_ms)`，避免无限阻塞；
+2. **事件循环场景**用 `set_nonblocking(1)` + `WANT_READ/WANT_WRITE` 重试，不要在回调线程里做阻塞握手；
+3. 服务端务必同时加载证书与私钥，且两者成对匹配，否则握手阶段即失败；
+4. 客户端开启校验（`set_verify(ctx, 1)`）时应配合 `set_hostname()`，否则主机名无从校验；
+5. 用完及时 `close` 解绑、`destroy` 释放上下文；`nl_tls3_close()` 不会关闭外部传入的 fd，由调用方负责 `closesocket/close`。
 
-// 初始化 TLS 模块
-int nl_tls_init(void);
+---
 
-// 获取版本
-const char* nl_tls_version(void);
+## 常见问题
 
-// 检查可用性
-int nl_tls_is_available(void);
-```
+### Q: `handshake()` 一直返回 INVALID_STATE？
 
-### 上下文管理
+**A:** 确认已先 `configure()` 完成配置并传入有效 socket。同步模式请使用 `handshake_ex()` 并传入超时；异步模式开启 `set_nonblocking` 后连续调用 `handshake_ex` 直到返回 `OK` / `WANT_*`。
 
-```c
-// 创建 TLS 上下文
-nl_tls_ctx_t* nl_tls_create(void);
+### Q: TLS2 和 TLS3 能同时用吗？
 
-// 销毁 TLS 上下文
-void nl_tls_destroy(nl_tls_ctx_t* ctx);
-```
+**A:** 可以。两者是独立动态库、独立命名空间（`nl_tls2_*` / `nl_tls3_*`），对应不同主版本 mbedTLS，构建选项互相独立。
 
-### 配置
+### Q: 返回 -20 / -21 是错误吗？
 
-```c
-// 配置 TLS 上下文
-int nl_tls_configure(nl_tls_ctx_t* ctx, const nl_tls_config_t* cfg);
-
-// 设置验证选项
-int nl_tls_set_verify(nl_tls_ctx_t* ctx, int verify_peer);
-```
-
-**配置结构:**
-```c
-typedef struct nl_tls_config {
-    const char*          ca_file;       // CA证书文件路径
-    const char*          ca_path;       // CA证书目录路径
-    const char*          cert_file;     // 客户端证书文件
-    const char*          key_file;      // 客户端私钥文件
-    const char*          key_pass;      // 私钥密码
-    int                  verify_peer;   // 验证对端证书(0或1)
-    int                  client_auth;   // 要求客户端认证(0或1)
-    nl_tls_protocol_t    min_proto;     // 最低协议版本
-    nl_tls_protocol_t    max_proto;     // 最高协议版本
-} nl_tls_config_t;
-```
-
-### SSL 握手
-
-```c
-// 执行 TLS 握手
-int nl_tls_handshake(nl_tls_ctx_t* ctx, int sock);
-```
-
-### 数据传输
-
-```c
-// 通过 TLS 发送数据
-int nl_tls_send(nl_tls_ctx_t* ctx, const void* buf, size_t len);
-
-// 通过 TLS 接收数据
-int nl_tls_recv(nl_tls_ctx_t* ctx, void* buf, size_t len);
-
-// 优雅关闭 TLS 连接
-int nl_tls_close(nl_tls_ctx_t* ctx);
-```
-
-### 状态查询
-
-```c
-// 检查 TLS 连接是否活跃
-int nl_tls_is_active(const nl_tls_ctx_t* ctx);
-
-// 获取对端证书信息
-const char* nl_tls_get_peer_cert(nl_tls_ctx_t* ctx);
-
-// 获取错误信息
-const char* nl_tls_strerror(int err);
-```
-
-### 结果码
-
-```c
-typedef enum {
-    NL_TLS_OK             =  0,
-    NL_TLS_ERROR          = -1,
-    NL_TLS_BAD_CA         = -2,
-    NL_TLS_BAD_CERT       = -3,
-    NL_TLS_BAD_KEY        = -4,
-    NL_TLS_ALLOC_FAIL     = -5,
-    NL_TLS_HANDSHAKE      = -6,
-    NL_TLS_READ           = -7,
-    NL_TLS_WRITE          = -8,
-    NL_TLS_NOT_INIT       = -9,
-    NL_TLS_INVALID_STATE  = -10,
-    NL_TLS_UNKNOWN_ERROR  = -99
-} nl_tls_result_t;
-```
-
-## 使用示例
-
-### 基本 TLS 连接
-
-```c
-#include "netleaf_tls.h"
-#include <stdio.h>
-#include <sys/socket.h>
-
-int main() {
-    // 初始化 TLS 模块
-    nl_tls_init();
-    
-    // 创建套接字
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    
-    // 连接到服务器
-    struct sockaddr_in addr = {0};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(443);
-    inet_pton(AF_INET, "93.184.216.34", &addr.sin_addr);
-    connect(sock, (struct sockaddr*)&addr, sizeof(addr));
-    
-    // 创建 TLS 上下文
-    nl_tls_ctx_t* ctx = nl_tls_create();
-    
-    // 配置证书验证
-    nl_tls_config_t cfg = {
-        .ca_file = "ca.crt",
-        .verify_peer = 1
-    };
-    nl_tls_configure(ctx, &cfg);
-    
-    // 执行握手
-    int ret = nl_tls_handshake(ctx, sock);
-    if (ret != NL_TLS_OK) {
-        printf("Handshake failed: %s\n", nl_tls_strerror(ret));
-        return 1;
-    }
-    
-    // 发送 HTTPS 请求
-    const char* request = "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n";
-    nl_tls_send(ctx, request, strlen(request));
-    
-    // 接收响应
-    char buffer[4096];
-    int bytes = nl_tls_recv(ctx, buffer, sizeof(buffer) - 1);
-    buffer[bytes] = '\0';
-    printf("%s\n", buffer);
-    
-    // 清理
-    nl_tls_close(ctx);
-    nl_tls_destroy(ctx);
-    close(sock);
-    
-    return 0;
-}
-```
-
-### MQTT over TLS 示例
-
-```c
-#include "netleaf_mqtt.h"
-#include "netleaf_mqtt_tls.h"
-#include <stdio.h>
-
-void on_connect(int rc, void* userdata) {
-    printf("MQTT connected with result: %d\n", rc);
-}
-
-void on_message(const char* topic, const void* payload, size_t len, void* userdata) {
-    printf("Received [%s]: %.20s...\n", topic, payload);
-}
-
-int main() {
-    // 创建 MQTT 客户端
-    nl_mqtt_client_t* client = nl_mqtt_create();
-    
-    // 连接选项
-    nl_mqtt_connect_opts_t opts = {
-        .client_id = "netleaf_client_001",
-        .keep_alive = 60,
-        .clean_session = 1
-    };
-    
-    // 使用 TLS 连接（端口 8883）
-    nl_mqtt_connect(client, "broker.hivemq.com", 8883, &opts, on_connect);
-    nl_mqtt_subscribe(client, "netleaf/#", &(nl_mqtt_sub_opts_t){.qos = 1}, on_message, NULL);
-    
-    // 事件循环
-    while (1) {
-        nl_mqtt_maintain(client, 1000);
-    }
-    
-    nl_mqtt_destroy(client);
-    return 0;
-}
-```
-
-## 构建配置
-
-### CMake 选项
-
-```bash
-# 启用 TLS 构建
-cmake -B build -DBUILD_TLS=ON
-
-# 同时启用 MQTT + TLS
-cmake -B build -DBUILD_TLS=ON -DBUILD_MQTT=ON
-```
-
-### 构建脚本
-
-```bash
-# Windows
-build_tls.bat
-
-# Linux/macOS
-./build_tls.sh
-```
-
-## 支持的协议版本
-
-- TLS 1.0 ⚠️（已废弃，**不推荐**）
-- TLS 1.1 ⚠️（已废弃，**不推荐**）
-- TLS 1.2 ✅（推荐的最低版本）
-- TLS 1.3 ✅（推荐）
-
-> ⚠️ **安全提示（不推荐 TLS 1.0 / 1.1）**
-> TLS 1.0 与 TLS 1.1 已被 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996) 正式废弃且不再安全，**不建议使用**。
-> 本模块（`netleaf_tls`）作为**独立的 TLS 扩展库**统一负责 NetLeaf 的 TLS 能力；保留 TLS 1.0/1.1 仅为兼容老旧对端，
-> 实际使用请将 `min_proto` 设置为 `NL_TLS_PROTO_TLS1_2` 或更高。
-
-## 开源项目来源
-
-本模块基于以下开源项目：
-
-| 项目 | 用途 | 许可证 | 仓库链接 |
-|------|------|--------|----------|
-| **mbedTLS** | TLS/SSL 加密库 | Apache 2.0 / GPL v2.0 | [Mbed-TLS/mbedTLS](https://github.com/Mbed-TLS/mbedTLS) |
-
-## 注意事项
-
-1. **证书文件路径**：确保证书文件路径正确，建议使用绝对路径
-2. **随机数生成**：TLS 握手需要安全的随机数，已内置 entropy + CTR-DRBG
-3. **线程安全**：单个 TLS 上下文不保证线程安全，多线程使用请各自创建独立上下文
-4. **错误处理**：始终检查函数返回值，使用 `nl_tls_strerror()` 获取错误详情
-
-## 相关文档
-
-- [API 参考](API-Reference.md) - 完整 API 列表
-- [功能特性](Features.md) - TLS 功能介绍
-- [示例代码](Examples.md) - 使用示例
+**A:** 不是。`WANT_READ` / `WANT_WRITE` 表示当前 I/O 未就绪，等 socket 就绪后重试即可。

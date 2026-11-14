@@ -40,7 +40,7 @@
 #### 3. 克隆项目 | Clone the Repository
 
 ```powershell
-git clone https://github.com/solo-agent/NetLeaf.git
+git clone https://github.com/508364/NetLeaf.git
 cd NetLeaf
 ```
 
@@ -50,12 +50,12 @@ cd NetLeaf
 
 ```powershell
 # 构建所有架构 (x86, x64, ARM64)
-.\build_all_windows.bat
+.\build_all.bat all
 
 # 或构建单个架构
-.\build.bat x64       # x64
-.\build.bat x86       # x86 (Win32)
-.\build.bat arm64     # ARM64
+.\build_all.bat x64     # x64
+.\build_all.bat x86     # x86 (Win32)
+.\build_all.bat arm64   # ARM64
 ```
 
 **方式二：手动 CMake**
@@ -97,7 +97,7 @@ sudo yum install -y gcc gcc-c++ make cmake git
 #### 2. 克隆项目 | Clone the Repository
 
 ```bash
-git clone https://github.com/solo-agent/NetLeaf.git
+git clone https://github.com/508364/NetLeaf.git
 cd NetLeaf
 ```
 
@@ -106,8 +106,8 @@ cd NetLeaf
 **方式一：使用 Shell 脚本 (推荐)**
 
 ```bash
-chmod +x build_all_linux.sh
-./build_all_linux.sh
+chmod +x build_all.sh
+./build_all.sh
 ```
 
 **方式二：手动 CMake**
@@ -172,8 +172,8 @@ make -j$(sysctl -n hw.ncpu)
 
 ### 注意事项 | Notes
 
-- **IPC 模块**: 在 macOS 上不可用
-- **LinkAgg 模块**: 在 macOS 上不可用（依赖 IPC）
+- **IPC 模块**: macOS 使用 TCP 回环实现，可用
+- **LinkAgg 模块**: macOS 可用（依赖 IPC）
 - **Vue 模块**: 完全支持
 - **其他模块**: 完全支持
 
@@ -189,22 +189,19 @@ make -j$(sysctl -n hw.ncpu)
 
 ### 构建 TLS 扩展
 
-**方式一：使用 CMake 选项**
+TLS 拆分为两个独立扩展，按需启用：
+
+| 选项 | 默认 | 产物 | mbedTLS | 协议 |
+|------|------|------|---------|------|
+| `BUILD_TLS3` | ON | `netleaf_tls3` | 3.x | TLS 1.2 / 1.3 |
+| `BUILD_TLS` | OFF | `netleaf_tls2` | 2.28.10 LTS | TLS 1.0 ~ 1.3 |
 
 ```powershell
-# 构建包含 TLS 的版本
+# 同时构建两套 TLS 扩展
 mkdir build_with_tls
 cd build_with_tls
-cmake .. -DBUILD_TLS=ON -DBUILD_MQTT=ON
+cmake .. -DBUILD_TLS3=ON -DBUILD_TLS=ON -DBUILD_MQTT=ON
 cmake --build . --config Release
-```
-
-**方式二：修改 CMakeLists.txt**
-
-```cmake
-# 在项目根目录的 CMakeLists.txt 中添加
-option(BUILD_TLS "Build TLS/SSL extension" ON)
-option(BUILD_MQTT "Build MQTT client module" ON)
 ```
 
 ### 构建输出
@@ -213,12 +210,13 @@ option(BUILD_MQTT "Build MQTT client module" ON)
 
 | 文件 | 说明 |
 |------|------|
-| `netleaf_tls.dll` (Windows) | TLS/SSL 加密扩展动态库 |
-| `libnetleaf_tls.so` (Linux) | TLS/SSL 加密扩展共享库 |
-| `libnetleaf_tls.dylib` (macOS) | TLS/SSL 加密扩展动态库 |
-| `netleaf_mqtt.dll` (Windows) | MQTT 客户端模块（含 TLS） |
+| `netleaf_tls3.dll` / `libnetleaf_tls3.so` / `libnetleaf_tls3.dylib` | TLS3 扩展（mbedTLS 3.x，默认启用） |
+| `netleaf_tls2.dll` / `libnetleaf_tls2.so` / `libnetleaf_tls2.dylib` | TLS2 扩展（mbedTLS 2.28.10，`BUILD_TLS=ON`） |
+| `netleaf_mqtt.dll` (Windows) | MQTT 客户端模块（`BUILD_TLS=ON` 时附带 MQTT over TLS） |
 | `libnetleaf_mqtt.so` (Linux) | MQTT 客户端模块（含 TLS） |
 | `libnetleaf_mqtt.dylib` (macOS) | MQTT 客户端模块（含 TLS） |
+
+> MQTT / MQTT 服务端的 TLS 支持跟随 `BUILD_TLS`（内部链接 `netleaf_tls2` + mbedTLS 2.28.10）。
 
 ---
 

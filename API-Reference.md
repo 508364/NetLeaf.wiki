@@ -358,50 +358,96 @@ NL_API const char* nl_encoding_get_system_default(void);
 - ✅ 懒加载机制：功能拉起使用后自动下线，减少内存占用
 - ✅ 智能优化：仅对非ASCII字符进行转码，减少性能开销
 
-## TLS/SSL API (v2.4.0新增)
+## TLS/SSL API
+
+TLS 能力由两个独立扩展提供，API 前缀不同：
+
+| 扩展 | 头文件 | 前缀 | mbedTLS | 构建选项 |
+|------|--------|------|---------|----------|
+| netleaf_tls2 | `netleaf_tls2.h` | `nl_tls2_` | 2.28.10 LTS（TLS 1.0-1.3） | `BUILD_TLS`（默认 OFF） |
+| netleaf_tls3 | `netleaf_tls3.h` | `nl_tls3_` | 3.x（TLS 1.2/1.3） | `BUILD_TLS3`（默认 ON） |
+
+下表以 `nl_tls3_` 为例，`nl_tls2_` 用法完全相同：
 
 ```c
 // 模块信息
-nl_module_info_t* nl_tls_get_module_info(void);
-int nl_tls_init(void);
-const char* nl_tls_version(void);
-int nl_tls_is_available(void);
+nl_module_info_t* nl_tls3_get_module_info(void);
+int nl_tls3_init(void);
+const char* nl_tls3_version(void);
+int nl_tls3_is_available(void);
 
 // 上下文管理
-nl_tls_ctx_t* nl_tls_create(void);
-void nl_tls_destroy(nl_tls_ctx_t* ctx);
+nl_tls3_ctx_t* nl_tls3_create(void);
+void nl_tls3_destroy(nl_tls3_ctx_t* ctx);
 
 // 配置
-int nl_tls_configure(nl_tls_ctx_t* ctx, const nl_tls_config_t* cfg);
-int nl_tls_set_verify(nl_tls_ctx_t* ctx, int verify_peer);
+int nl_tls3_configure(nl_tls3_ctx_t* ctx, const nl_tls3_config_t* cfg);
+int nl_tls3_set_verify(nl_tls3_ctx_t* ctx, int verify_peer);
+int nl_tls3_set_hostname(nl_tls3_ctx_t* ctx, const char* hostname);
+int nl_tls3_set_dtls(nl_tls3_ctx_t* ctx, int enable);
+int nl_tls3_set_alpn(nl_tls3_ctx_t* ctx, const char* const* protocols);
+int nl_tls3_set_ciphersuites(nl_tls3_ctx_t* ctx, const int* ciphersuites);
+int nl_tls3_set_psk(nl_tls3_ctx_t* ctx, const unsigned char* psk, size_t psk_len, const char* identity);
+int nl_tls3_set_crl(nl_tls3_ctx_t* ctx, const char* crl_file);
+int nl_tls3_set_session_tickets(nl_tls3_ctx_t* ctx, int enable);
+int nl_tls3_set_session_cache(nl_tls3_ctx_t* ctx, int max_entries);
+int nl_tls3_add_cert(nl_tls3_ctx_t* ctx, const char* name, const char* pem, int is_server);
+int nl_tls3_set_sni_callback(nl_tls3_ctx_t* ctx, nl_tls3_sni_cb cb, void* user_data);
 
-// SSL握手
-int nl_tls_handshake(nl_tls_ctx_t* ctx, int sock);
+// SSL 握手
+int nl_tls3_handshake(nl_tls3_ctx_t* ctx, int sock);                    // 同步阻塞
+int nl_tls3_handshake_ex(nl_tls3_ctx_t* ctx, int sock, int timeout_ms); // 带超时
+
+// 非阻塞异步模式（v3.0.1 新增）
+int nl_tls3_set_nonblocking(nl_tls3_ctx_t* ctx, int enable);
+int nl_tls3_is_nonblocking(const nl_tls3_ctx_t* ctx);
+// 异步下 handshake_ex / send / recv 就绪不足时返回：
+//   NL_TLS3_WANT_READ  (-20) 等可读后重试
+//   NL_TLS3_WANT_WRITE (-21) 等可写后重试
 
 // 数据传输
-int nl_tls_send(nl_tls_ctx_t* ctx, const void* buf, size_t len);
-int nl_tls_recv(nl_tls_ctx_t* ctx, void* buf, size_t len);
-int nl_tls_close(nl_tls_ctx_t* ctx);
+int nl_tls3_send(nl_tls3_ctx_t* ctx, const void* buf, size_t len);
+int nl_tls3_recv(nl_tls3_ctx_t* ctx, void* buf, size_t len);
+int nl_tls3_close(nl_tls3_ctx_t* ctx);
+
+// 会话复用
+int  nl_tls3_get_session(nl_tls3_ctx_t* ctx, nl_tls3_session_t** out);
+int  nl_tls3_set_session(nl_tls3_ctx_t* ctx, const nl_tls3_session_t* session);
+void nl_tls3_session_free(nl_tls3_session_t* session);
+int  nl_tls3_session_reused(const nl_tls3_ctx_t* ctx);
 
 // 状态查询
-int nl_tls_is_active(const nl_tls_ctx_t* ctx);
-const char* nl_tls_get_peer_cert(nl_tls_ctx_t* ctx);
-const char* nl_tls_strerror(int err);
+int nl_tls3_is_active(const nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_peer_cert(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_proto_version(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_get_ciphersuite(nl_tls3_ctx_t* ctx);
+const char* nl_tls3_strerror(int err);
 ```
 
-**TLS配置结构:**
+**TLS配置结构 (`nl_tls3_config_t`):**
 ```c
-typedef struct nl_tls_config {
-    const char*          ca_file;       // CA证书文件路径
-    const char*          ca_path;       // CA证书目录路径
-    const char*          cert_file;     // 客户端证书文件
-    const char*          key_file;      // 客户端私钥文件
-    const char*          key_pass;      // 私钥密码
-    int                  verify_peer;   // 验证对端证书(0或1)
-    int                  client_auth;   // 要求客户端认证(0或1)
-    nl_tls_protocol_t    min_proto;     // 最低协议版本
-    nl_tls_protocol_t    max_proto;     // 最高协议版本
-} nl_tls_config_t;
+typedef struct nl_tls3_config {
+    const char*          ca_file;              // CA证书文件路径
+    const char*          ca_path;              // CA证书目录路径
+    const char*          cert_file;            // 本端证书（客户端/服务端）
+    const char*          key_file;             // 本端私钥
+    const char*          key_pass;             // 私钥口令
+    const char*          crl_file;             // CRL 吊销列表；NULL 不检查
+    int                  verify_peer;          // 客户端校验服务端证书 (0/1)
+    int                  client_auth;          // 服务端要求客户端证书 (0/1)
+    int                  is_server;            // 1=服务端 0=客户端
+    int                  use_dtls;             // 1=DTLS 0=TLS
+    int                  handshake_timeout_ms; // 握手超时；0=不设
+    nl_tls3_protocol_t   min_proto;            // 最低协议版本
+    nl_tls3_protocol_t   max_proto;            // 最高协议版本
+    const unsigned char* psk;                  // PSK 密钥
+    size_t               psk_len;              // PSK 长度
+    const char*          psk_identity;         // PSK 身份
+    const int*           ciphersuites;         // 自定义套件 ID 数组，NULL=默认
+    const char* const*   alpn;                 // ALPN 列表，NULL=不协商
+    int                  enable_session_tickets; // 服务端会话票据 (0/1)
+    int                  session_cache_size;     // 服务端会话缓存条目；0=不启用
+} nl_tls3_config_t;
 ```
 
 详细 API 请参考 [TLS 模块文档](TLS.md)。

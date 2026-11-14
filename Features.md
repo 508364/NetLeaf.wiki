@@ -465,25 +465,29 @@ NetLeaf支持多个独立可拆卸模块，与主库共用版本号。
 **功能**: 进程间通讯服务
 
 **特性**:
-- Windows: Named Pipe
+- Windows: Named Pipe（字节模式 `PIPE_TYPE_BYTE`，64KB 缓冲）
 - Linux: Unix Domain Socket
+- macOS: TCP 回环（endpoint 形如 `127.0.0.1:PORT` 或纯端口号）
 - 支持服务端监听和客户端连接
-- 跨进程数据传输
+- 跨进程数据传输（三平台统一为原始字节流语义）
 - 线程安全设计
 
-**平台**: Windows/Linux
+**平台**: Windows/Linux/macOS
 
-### Link Aggregation (netleaf_linkagg) - v2.2.1新增
+### Link Aggregation (netleaf_linkagg) - v2.2.1新增（v3.0.1 反向数据池）
 
-**功能**: 同端口链路聚合，将请求转发到多个后端
+**功能**: 同端口链路聚合 + 反向数据池：接入请求按端点入池，宿主程序主动拉取
 
 **特性**:
-- 单端口监听
+- 单端口监听，`nl_lagg_start()` 非阻塞启动
 - 负载均衡策略: Round Robin, Random, Least Connections, Weighted Round Robin
-- 支持 HTTP 和 IPC 后端
-- 同端口路由聚合
+- **反向拉取**: `nl_lagg_pull()` / `nl_lagg_request_respond()`，超时重试一次后标记端点异常并返回 503，宿主恢复后自动转健康
+- **跨进程数据池服务**: `FETCH`/`RESP` 协议，`nl_lagg_get_pool_endpoint()` / `nl_lagg_set_pool_service()`
+- 支持 HTTP 直连后端和 IPC 拉取型后端
+- 单请求上限 8MB；默认拉取超时 2000ms、重试 1 次
+- 三平台共享同一份核心实现（`src/linkagg/netleaf_linkagg_core.c`）
 
-**平台**: Windows/Linux
+**平台**: Windows/Linux/macOS
 
 ### Vue (netleaf_vue) - v2.2.2新增
 
@@ -605,29 +609,38 @@ nl_lang_execute_script("myscript", "echo hello", NULL, 0, script_out, sizeof(scr
 | Auto-complete | `NL_LIB_AUTOCOMPLETE` (0x0004) |
 | ErrorPage | `NL_LIB_ERRORPAGE` (0x0005) |
 | Lang | `NL_LIB_LANG` (0x0006) |
-| TLS | `NL_LIB_TLS` (0x0007) |
+| TLS2 / TLS3 | `NL_LIB_TLS2` / `NL_LIB_TLS3` (均 0x0007) |
 | MQTT | `NL_LIB_MQTT` (0x0008) |
+| MQTT Server | `NL_LIB_MQTT_SERVER` (0x0009) |
 
 ---
 
-## TLS/SSL 加密扩展 (v2.4.0)
+## TLS/SSL 加密扩展 (v2.4.0，v2.4.2 拆分双库)
 
-**模块**: `netleaf_tls.dll`
+**模块**: `netleaf_tls2.dll`（mbedTLS 2.28.10 LTS）、`netleaf_tls3.dll`（mbedTLS 3.x）
 
-**说明**: TLS/SSL 是一个独立的扩展库，其他通信协议（包括 MQTT）可通过 NL 扩展系统调用其功能。基于 mbedTLS 2.28.10 LTS 构建，支持多种安全协议。
+**说明**: TLS/SSL 为独立扩展库，其他通信协议（包括 MQTT、HTTPS）通过 NL 扩展系统调用其功能。
+两套库 API 形态一致，仅前缀不同（`nl_tls2_*` / `nl_tls3_*`），可并存。
+
+| 扩展 | 构建选项 | 默认 | 协议 |
+|------|----------|------|------|
+| `netleaf_tls2` | `BUILD_TLS` | OFF | TLS 1.0 ~ 1.3 |
+| `netleaf_tls3` | `BUILD_TLS3` | ON | TLS 1.2 / 1.3 |
 
 ### 特性
 
-- ✅ **协议支持**: TLS 1.0, 1.1, 1.2, 1.3
-- ✅ **密码套件**: 多种主流密码套件
-- ✅ **证书验证**: CA 证书链验证、客户端证书认证
-- ✅ **随机数生成**: 基于硬件熵源的加密安全随机数
-- ✅ **内存管理**: 自动内存分配和释放
+- ✅ **协议支持**: TLS 1.2 / 1.3（tls2 库向下兼容 1.0 / 1.1）
+- ✅ **密码套件**: 多种主流密码套件，可自定义（`set_ciphersuites`）
+- ✅ **证书验证**: CA 证书链验证、客户端证书认证、CRL 吊销检查
+- ✅ **SNI / ALPN**: 主机名设置与 SNI 回调、ALPN 协商
+- ✅ **会话复用**: 会话票据 + 会话缓存（`get_session` / `set_session` / `session_reused`）
+- ✅ **PSK 预共享密钥 / DTLS 开关**
+- ✅ **非阻塞异步模式 (v3.0.1)**: `nl_tls2_set_nonblocking` / `nl_tls3_set_nonblocking`，
+  握手与收发不再内部 `select` 等待，直接返回 `WANT_READ`(-20) / `WANT_WRITE`(-21)，由调用方事件循环驱动
 - ✅ **线程安全**: 支持多线程并发使用
 
 > ⚠️ **安全提示（不推荐 TLS 1.0 / 1.1）**：TLS 1.0/1.1 已被 RFC 8996 废弃且不再安全，**不建议使用**。
-> TLS 由本**独立的 TLS 扩展库**（`netleaf_tls`，内置 mbedTLS）统一负责，保留 1.0/1.1 仅为兼容老旧对端；
-> 请将 `min_proto` 设置为 `NL_TLS_PROTO_TLS1_2` 或更高。
+> 请将 `min_proto` 设置为 TLS 1.2 或更高（`netleaf_tls2` 保留 1.0/1.1 仅为兼容老旧对端）。
 
 ### 架构
 
@@ -635,23 +648,23 @@ nl_lang_execute_script("myscript", "echo hello", NULL, 0, script_out, sizeof(scr
 flowchart TD
     subgraph NLEXT["NetLeaf 扩展系统"]
         MQTT["netleaf_mqtt"]
+        HTTPS["netleaf_https"]
         OTHER["其他扩展库"]
     end
-    TLS["netleaf_tls.dll<br/>(TLS/SSL 加密扩展)"]
-    MQTT -->|调用| TLS
-    OTHER -->|调用| TLS
+    T2["netleaf_tls2<br/>(mbedTLS 2.28.10)"]
+    T3["netleaf_tls3<br/>(mbedTLS 3.x)"]
+    MQTT -->|调用| T2
+    HTTPS -->|调用| T3
+    OTHER -->|调用| T2
+    OTHER -->|调用| T3
 ```
 
 ### 构建配置
 
 ```cmake
 # CMakeLists.txt
-option(BUILD_TLS "Build TLS/SSL extension" ON)
-
-# 编译时自动包含 mbedTLS 源码
-if(BUILD_TLS)
-    target_link_libraries(netleaf_mqtt PRIVATE netleaf_tls)
-endif()
+option(BUILD_TLS  "Build TLS2 extension (mbedTLS 2.28)" OFF)
+option(BUILD_TLS3 "Build TLS3 extension (mbedTLS 3.x)"  ON)
 ```
 
 **平台**: Windows/Linux/macOS

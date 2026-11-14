@@ -421,6 +421,9 @@ int nl_lang_get_async_progress(int lib_id);
 | Auto-complete | `NL_LIB_AUTOCOMPLETE` | 0x0004 |
 | ErrorPage | `NL_LIB_ERRORPAGE` | 0x0005 |
 | Lang | `NL_LIB_LANG` | 0x0006 |
+| TLS2 / TLS3 | `NL_LIB_TLS2` / `NL_LIB_TLS3` | 0x0007（两套 TLS 扩展共用同一 ID） |
+| MQTT | `NL_LIB_MQTT` | 0x0008 |
+| MQTT Server | `NL_LIB_MQTT_SERVER` | 0x0009 |
 
 ---
 
@@ -607,19 +610,38 @@ int main() {
 |--------|-------|-------|
 | 0 | Success | 成功 |
 | -1 | Unknown error | 未知错误 |
-| -2 | Platform not supported | 平台不支持 |
+| -2 | Platform not supported | 平台不支持（依赖IPC不可用） |
+| -3 | Memory allocation failed | 内存分配失败 |
+| -4 | Invalid parameter | 无效参数 |
+| -5 | Port bind failed | 端口绑定失败 |
+| -6 | Backend add failed | 后端添加失败 |
+| -7 | Service not started | 服务未启动 |
 | -8 | Exceeded maximum backends (512) | 超过最大后端数量（512个） |
 | -9 | ID already in use, not connected | 不接入，ID被占用 |
 | -10 | Invalid ID format (expected xxx.xxx) | ID格式错误（应为xxx.xxx） |
+| -11 | Host pull/respond timeout (retries exhausted) | 宿主拉取/响应超时（已重试） |
+| -12 | Request aborted by client | 请求已被客户端放弃 |
 
 ### IPC 错误码
 
 | 错误码 | en_us | zh_cn |
 |--------|-------|-------|
 | 0 | Success | 成功 |
-| -2 | Platform not supported (macOS) | 平台不支持（macOS） |
+| -1 | Unknown error | 未知错误 |
+| -2 | Platform not supported | 平台不支持 |
+| -3 | Memory allocation failed | 内存分配失败 |
+| -4 | Invalid parameter | 无效参数 |
 | -5 | Connection failed | 连接失败 |
+| -6 | Send failed | 发送失败 |
+| -7 | Server not started | 服务器未启动 |
+| -8 | Server already started | 服务器已启动 |
+| -9 | Client not connected | 客户端未连接 |
 | -10 | Path too long | 路径过长 |
+| -11 | Invalid path format | 无效的路径格式 |
+| -12 | Socket creation failed | 套接字创建失败 |
+| -13 | Bind failed | 绑定失败 |
+| -14 | Listen failed | 监听失败 |
+| -15 | Accept failed | 接受连接失败 |
 
 ---
 

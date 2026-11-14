@@ -2,9 +2,13 @@
 
 ## 概述
 
-IPC（Inter-Process Communication）模块提供进程间通讯功能，支持 Windows Named Pipe 和 Linux Unix Domain Socket。
+IPC（Inter-Process Communication）模块提供进程间通讯功能，支持 Windows Named Pipe、Linux Unix Domain Socket，以及 macOS 上的 TCP 回环（127.0.0.1）实现。
 
-**⚠️ 重要提示：** IPC 模块 **不支持 macOS** 平台。如需跨平台进程间通讯方案，请考虑使用 TCP/IP 替代方案。
+**说明：** 三平台均提供实现；macOS 由于没有可依赖的命名管道语义，采用本机 TCP 回环实现，endpoint 使用 `"127.0.0.1:PORT"` 或纯端口号 `"PORT"`。
+
+**消息语义：** 三平台统一为**原始字节流**，无内建帧封装——调用方按约定协议自行分帧。
+Windows 命名管道自 v3.0.1 起由消息模式改为**字节模式**（`PIPE_TYPE_BYTE | PIPE_READMODE_BYTE`，64KB 缓冲），
+与 Unix socket 语义一致，任意大小的载荷都能正常收发（LinkAgg 数据池即依赖该语义）。
 
 ---
 
@@ -14,15 +18,14 @@ IPC（Inter-Process Communication）模块提供进程间通讯功能，支持 W
 |------|----------|------|------|
 | Windows | Named Pipe | ✅ 完全支持 | 使用 `\\.\pipe\<name>` 格式路径 |
 | Linux | Unix Domain Socket | ✅ 完全支持 | 使用文件系统路径，如 `/tmp/netleaf_ipc` |
-| macOS | 不支持 | ❌ 无实现 | 该模块在 macOS 上不可用 |
+| macOS | TCP 回环 (127.0.0.1) | ✅ 支持 | endpoint 为 `127.0.0.1:PORT` 或 `PORT` |
 
-### macOS 平台限制说明
+### macOS 平台说明
 
-IPC 模块在 macOS 上 **不提供任何功能**：
-- 所有 API 调用将返回错误码 `-1`
-- `nl_ipc_is_available()` 返回 `0`（不可用）
-- 模块初始化函数 `nl_ipc_init()` 将返回错误
-- 建议在使用前通过 `nl_ipc_is_available()` 检查平台支持
+macOS 实现与 Linux/Windows 保持相同 API 与消息语义（原始字节流，无内建帧封装）：
+- `nl_ipc_is_available()` 默认返回 `1`（可用）
+- 显式调用 `nl_ipc_enable(0)` 或 `nl_ipc_enable_ex("off")` 后返回 `0`
+- 监听与连接均限定在本机回环地址，不对公网暴露
 
 ---
 
@@ -298,8 +301,7 @@ int main() {
     // === 平台检测 ===
     if (!nl_ipc_is_available()) {
         printf("ERROR: IPC module is not available on this platform!\n");
-        printf("Supported platforms: Windows, Linux\n");
-        printf("Unsupported: macOS\n");
+        printf("Supported platforms: Windows, Linux, macOS\n");
         return 1;
     }
     
@@ -412,15 +414,19 @@ IPC模块采用线程安全设计：
 ## 模块信息
 
 ```c
-NL_MODULE_INFO_BEGIN(ipc, NL_MODULE_TYPE_IPC)
-    NL_MODULE_NAME("IPC")
-    NL_MODULE_VERSION("2.2.1")
-    NL_MODULE_DESCRIPTION("Inter-process communication (Windows Named Pipe / Linux Unix Domain Socket)")
-    NL_MODULE_AUTHOR("508364")
-    NL_MODULE_PLATFORM(WINDOWS, LINUX)
-    NL_MODULE_CAPABILITY(NL_MODULE_CAP_IPC_SERVER)
-    NL_MODULE_CAPABILITY(NL_MODULE_CAP_IPC_CLIENT)
-NL_MODULE_INFO_END()
+// src/ipc/netleaf_ipc.c
+static nl_module_info_t g_ipc_module_info = {
+    .type = NL_MODULE_IPC,
+    .name = "ipc",
+    .version = NL_IPC_VERSION,
+    .capabilities = NL_CAP_SERVER | NL_CAP_CLIENT | NL_CAP_THREAD_SAFE |
+                    NL_CAP_PLATFORM_WIN | NL_CAP_PLATFORM_LINUX | NL_CAP_PLATFORM_MACOS,
+    .platform_windows = 1,
+    .platform_linux = 1,
+    .platform_macos = 1,
+    .description = "Inter-process communication (Named Pipe/Unix Socket)",
+    .author = "508364",
+};
 ```
 
 ---
@@ -494,11 +500,11 @@ void on_status_changed(int connected, void* user_data) {
 
 ### Q: macOS 平台上如何使用进程间通讯？
 
-**A:** IPC 模块不支持 macOS。建议使用 TCP/IP socket 作为跨平台替代方案：
+**A:** 直接使用即可。macOS 由 IPC 模块通过 TCP 回环实现，API 与消息语义与 Windows/Linux 完全一致：
 
 ```c
-// 使用 TCP socket 实现跨平台进程间通讯
-nl_server_t* server = nl_server_create(NL_PROTO_TCP, 12345);
+// macOS endpoint 形如 "127.0.0.1:12345" 或纯端口号 "12345"
+nl_ipc_server_t* server = nl_ipc_server_create("127.0.0.1:12345");
 ```
 
 ### Q: Windows 上管道名称有什么限制？

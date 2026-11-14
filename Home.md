@@ -1,4 +1,4 @@
-# NetLeaf v3.0.0
+# NetLeaf v3.0.1
 
 高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。内置TLS/SSL加密和MQTT v5.0协议支持。
 
@@ -18,10 +18,10 @@
 - [Auto-route](Auto-route.md) - 自动路由建议
 - [ErrorPage](ErrorPage.md) - 自定义错误页面模板
 - [IPC](IPC.md) - 进程间通讯服务
-- [LinkAgg](LinkAgg.md) - 同端口链路聚合
+- [LinkAgg](LinkAgg.md) - 同端口链路聚合 + 反向数据池
 - [Lang](Lang.md) - 多语言错误消息
 - [Vue](Vue.md) - Vue.js后端支持
-- [TLS](TLS.md) - TLS/SSL 加密扩展
+- [TLS](TLS.md) - TLS/SSL 加密扩展（netleaf_tls2 / netleaf_tls3）
 - [MQTT](MQTT.md) - MQTT v5.0 协议客户端
 - [Extension](Extension.md) - 扩展库开发指南
 
@@ -41,8 +41,8 @@
 - ✅ 全局懒加载支持
 - ✅ 模块启停功能
 - ✅ 多线程优化
-- ✅ IPC通讯服务（Windows Named Pipe/Linux Unix Domain Socket）
-- ✅ 同端口链路聚合（负载均衡）
+- ✅ IPC通讯服务（Windows Named Pipe/Linux Unix Domain Socket/macOS TCP 回环）
+- ✅ 同端口链路聚合（负载均衡 + 反向数据池，宿主主动拉取）
 - ✅ 统一模块接口
 - ✅ 多语言错误消息（无限语言支持）
 - ✅ ASan内存检测支持
@@ -57,12 +57,38 @@
 - ✅ **Lang变量替换**（`{{VAR_NAME}}`模板语法，v2.4.0）
 - ✅ **Lang条件表达式**（`== != >= <= > <`，兼容数值与字符串，v2.4.0）
 - ✅ **Lang脚本引擎回调**（可扩展接入Lua/Python/JS，v2.4.0）
-- ✅ **TLS/SSL 加密**（mbedTLS 2.28.10 LTS 内置，v2.4.0）
+- ✅ **TLS/SSL 加密**（`netleaf_tls3` mbedTLS 3.x 默认开启，`netleaf_tls2` mbedTLS 2.28.10 LTS 可选，v2.4.0）
+- ✅ **TLS 非阻塞异步模式**（`nl_tls2_set_nonblocking` / `nl_tls3_set_nonblocking`，WANT_READ/WANT_WRITE，v3.0.1）
 - ✅ **MQTT v5.0 协议**（完整实现，v2.4.0）
 - ✅ **Lang 动态/外部变量**（provider 动态求值、环境变量绑定与 .env 导入，v2.4.1）
 - ✅ **表驱动错误码注册**（`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END`，各模块返回码接入多语言，v2.4.1）
 
 ## 更新日志
+
+### v3.0.1（2026-11-08）
+
+**LinkAgg 反向数据池:**
+- 链路聚合改为"宿主主动拉取"：接入请求按端点入池，`nl_lagg_pull()` 拉取、`nl_lagg_request_respond()` 回送
+- 客户端等待超时后重试一次，仍超时标记端点异常并返回 503，宿主恢复拉取后自动转健康（`nl_lagg_get_backend_health`）
+- 跨进程数据池服务（`FETCH`/`RESP` 协议，`nl_lagg_get_pool_endpoint` / `nl_lagg_set_pool_service`）
+- 三平台重复实现合并为 `src/linkagg/netleaf_linkagg_core.c` 单份共享核心，`nl_lagg_start()` 改为非阻塞启动
+- Windows 命名管道改字节模式 + 64KB 缓冲；新增回归测试 `test_linkagg_pull`
+
+**TLS2/TLS3 异步模式:**
+- 新增 `nl_tls2_set_nonblocking` / `nl_tls3_set_nonblocking`（含 `is_nonblocking`）
+- 异步下握手/收发不内部等待，直接返回 `WANT_READ` / `WANT_WRITE`，由调用方事件循环驱动
+- 修复 `handshake()` 因 `setup_done` 未置位而始终返回 INVALID_STATE 的问题
+
+**HTTP/2 / HTTPS 稳定性修复（2026-11-13）:**
+- HTTPS/1.1 大于 16KB 的内存体响应截断挂死修复（写路径循环处理部分写，三平台）
+- H2 大响应只发一帧（16,384 B）卡死修复（六个写帧实现全部改循环写）
+- `nlh_resp_file` 在 H2 下 body 为 0 修复（`h2_send_headers` 文件流式 DATA 帧）
+- H2 流在 END_STREAM/CLOSED 后立即摘链释放，修复长连接累计请求 OOM（单连接 10 万请求 ≈ 890 MB）；DATA/WINDOW_UPDATE/RST 改为"只查不建"防迟到帧重分配
+- `h2_send_headers` 攒批发帧减少 TLS 小写、提升 QPS
+
+**安卓独立化（minSdk 21）:**
+- 平台差异后端拆入 `src/android/`（Bionic iconv 按 `__ANDROID_API__ >= 28` 启用、运行库版本串），`src` 树 `__ANDROID__` 编译分支清零
+- `build_android.sh` / `build_android.bat` 三 ABI（arm64-v8a / armeabi-v7a / x86_64）实测构建通过（NDK r30 / Clang 21）
 
 ### v3.0.0
 
@@ -318,7 +344,7 @@
 ---
 
 **作者**: 508364
-**版本**: 2.4.2
+**版本**: 3.0.1
 **许可**: BSD 3-Clause License
 
 ## 开源项目来源
@@ -333,30 +359,39 @@
 
 ### mbedTLS 集成说明
 
-本项目内置了 mbedTLS 2.28.10 LTS 源码（位于 `third-party/mbedtls/`），用于提供 TLS 1.0 - TLS 1.3 加密支持：
+本项目内置两份 mbedTLS 源码，供两套 TLS 扩展使用：
+
+| 目录 | 版本 | 供哪个扩展使用 |
+|------|------|----------------|
+| `third-party/mbedtls/` | 2.28.10 LTS | `netleaf_tls2`（`BUILD_TLS`，另供 MQTT TLS 链接） |
+| `third-party/mbedtls3/` | 3.x | `netleaf_tls3`（`BUILD_TLS3`，默认启用） |
 
 > ⚠️ **安全提示（不推荐 TLS 1.0 / 1.1）**
 > TLS 1.0 与 TLS 1.1 已被 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996) 正式废弃且不再安全，**不建议使用**。
-> NetLeaf 的 TLS 能力由**独立的 TLS 扩展库**（`netleaf_tls`，内置 mbedTLS）统一负责；保留 TLS 1.0/1.1 仅为兼容老旧对端，
-> 实际使用请将 `min_proto` 设置为 `NL_TLS_PROTO_TLS1_2` 或更高。
+> NetLeaf 的 TLS 能力由两个独立扩展库（`netleaf_tls2` / `netleaf_tls3`）统一负责；
+> 保留 TLS 1.0/1.1 仅为兼容老旧对端，实际使用请将 `min_proto` 设置为
+> `NL_TLS3_PROTO_TLS1_2` 或更高。
 
 ```c
-#include "netleaf_tls.h"
+#include "netleaf_tls3.h"   /* 或 netleaf_tls2.h，前缀换成 nl_tls2_ */
 
 // 创建 TLS 上下文
-nl_tls_ctx_t* ctx = nl_tls_create();
+nl_tls3_ctx_t* ctx = nl_tls3_create();
 
 // 配置证书
-nl_tls_config_t cfg = {
+nl_tls3_config_t cfg = {
     .ca_file = "ca.crt",
     .verify_peer = 1
 };
-nl_tls_configure(ctx, &cfg);
+nl_tls3_configure(ctx, &cfg);
 
-// 建立安全连接
-nl_tls_handshake(ctx, socket_fd);
-nl_tls_send(ctx, data, len);
-nl_tls_recv(ctx, buffer, bufsize);
+// 建立安全连接（同步，带超时）
+nl_tls3_handshake_ex(ctx, socket_fd, 10000);
+nl_tls3_send(ctx, data, len);
+nl_tls3_recv(ctx, buffer, bufsize);
+
+// 事件循环场景：非阻塞异步
+nl_tls3_set_nonblocking(ctx, 1);   // 返回 NL_TLS3_WANT_READ / WANT_WRITE 后等就绪重试
 ```
 
 详细 API 请参考 [TLS 模块文档](TLS.md)。
