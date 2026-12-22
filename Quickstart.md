@@ -5,18 +5,35 @@
 ### Windows
 
 ```cmd
-build.bat          // 默认x64
-build.bat x86      // 32位
-build.bat arm64    // ARM64
+build_all-Clang.bat          REM 默认构建 all
+build_all-Clang.bat x64      REM 64 位
+build_all-Clang.bat x86      REM 32 位
+build_all-Clang.bat arm64    REM ARM64
+```
+
+未使用脚本时可直接用 CMake（MinGW-w64 / LLVM-MinGW，MSVC 已移除）：
+
+```bash
+cmake -B build -G "MinGW Makefiles" -DBUILD_TESTS=ON
+cmake --build build --config Release
 ```
 
 ### Linux/WSL
 
 ```bash
-./build.sh         # 默认x64
-./build.sh x86     # 32位
-./build.sh arm     # ARM
-./build.sh arm64   # ARM64
+# glibc（默认）
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+
+# musl（Ubuntu/Debian 先安装 musl-tools）
+cmake -B build-musl -DCMAKE_C_COMPILER=musl-gcc \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+cmake --build build-musl -j
+ctest --test-dir build-musl --output-on-failure
+
+# 也可使用脚本扫描本机/交叉工具链
+./build_all.sh
 ```
 
 ### 全架构构建

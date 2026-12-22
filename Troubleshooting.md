@@ -132,3 +132,23 @@ int main() {
 - 编译命令
 - 错误日志
 - 代码示例
+
+### 8. musl 构建失败或测试异常
+
+**问题**: 使用 `musl-gcc` 构建时找不到 `timeval`、`fd_set` 或链接报 `__getauxval`
+
+**解决方案**:
+- 安装 `musl-tools`：`sudo apt install musl-tools`
+- 使用 CMake 配置：`cmake -B build-musl -DCMAKE_C_COMPILER=musl-gcc -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON`
+- Linux ARM64 下 CMake 会自动添加 `-mno-outline-atomics`，避免 Ubuntu `musl-gcc` 链接 glibc 目标 `libgcc` 的 `lse-init.o` 引用 `__getauxval`
+- 若仍失败，请确认使用的是系统提供的 `musl-gcc` 且未混用手工 `CFLAGS`
+
+### 9. chunked 上传返回 400 或连接被关闭
+
+**问题**: 客户端发送 `Transfer-Encoding: chunked` 或同时发送 `Content-Length` 与 `Transfer-Encoding` 时收到 400
+
+**解决方案**:
+- `Content-Length` 与任意 `Transfer-Encoding` 同现会被拒绝并关闭连接，这是防请求走私的安全行为
+- 仅接受 HTTP/1.1 单一 `Transfer-Encoding: chunked`；重复 TE、编码链、块扩展和 Trailer 尾字段不支持
+- 分块请求体采用有界缓冲：legacy/Web 事件引擎上限约 8 KiB；需要较大上传时使用 nlh 明文/TLS 接口，默认上限 64 MiB
+- 等待响应后再复用连接，不要在零长度终止块之后紧接着发送下一个请求

@@ -1,6 +1,6 @@
-# NetLeaf v3.0.1
+# NetLeaf v3.1.1-12/21-1b
 
-高性能跨平台网络库，支持TCP/UDP/HTTP/HTTP2/HTTP3，以及内联HTML/Vue响应式Web服务器。内置TLS/SSL加密和MQTT v5.0协议支持。
+高性能跨平台网络库，支持 TCP/UDP、HTTP/1.1、HTTP/2、WebSocket、MQTT v3.1.1/v5.0，以及内联 HTML/Vue 响应式 Web 服务器。内置 TLS/SSL 加密；QUIC 扩展已停止支持。
 
 ## 快速链接
 
@@ -27,7 +27,7 @@
 
 ## 主要特性
 
-- ✅ 跨平台支持（Windows/Linux/macOS）
+- ✅ 跨平台支持（Windows / Linux（glibc、musl）/ macOS / Android 核心库）
 - ✅ 多架构支持（x86, x64, ARM, ARM64, RISC-V, etc.）
 - ✅ HTTP/1.1 + HTTP/2（HTTP/3/QUIC 已拆分为独立 `quic` 扩展，开发暂缓）
 - ✅ TCP + UDP 套接字
@@ -64,6 +64,12 @@
 - ✅ **表驱动错误码注册**（`NL_ERROR_BEGIN/NL_ERROR/NL_ERROR_END`，各模块返回码接入多语言，v2.4.1）
 
 ## 更新日志
+
+### v3.1.1-12/21-1b（2026-12-21）
+
+- **HTTP/1.1 请求边界与上传**：拒绝 `Content-Length` 与 `Transfer-Encoding` 同现（400 关闭）；支持单一 `Transfer-Encoding: chunked` 请求体，采用有界缓冲解码（legacy/Web 引擎 8 KiB，nlh 明文/TLS 默认 64 MiB）；不接受块扩展、Trailer 尾字段或同一缓冲区的流水线附加数据。
+- **Linux 热路径系统调用收敛**：accept 路径使用 `accept4` 合并 socket 模式设置；`close()` 自动摘除 epoll，不再重复 `epoll_ctl(DEL)`；legacy 客户端改为水平触发单次读，减少 `EAGAIN read`。每新建连接减少约 4 次系统调用，keep-alive 每请求减少 1 次读空 read。
+- **glibc / musl 双兼容**：Linux 支持 glibc 与 musl 构建及测试；ARM64 musl-gcc 由 CMake 自动启用 `-mno-outline-atomics`，避免 Ubuntu `libgcc` 对 glibc 私有符号 `__getauxval` 的依赖。MQTT 服务端启动失败路径补齐解锁，修复销毁已加锁互斥量的未定义行为。
 
 ### v3.0.1（2026-11-08）
 

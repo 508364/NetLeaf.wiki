@@ -21,21 +21,19 @@
 ### 系统要求 | System Requirements
 
 - **操作系统**: Windows 10 1809+, Windows 11, Windows Server 2019+
-- **编译器**: Visual Studio 2022 (Community/Professional/Enterprise)
-- **构建工具**: CMake 3.15 或更高版本
+- **编译器**: MSYS2/MinGW-w64 或 LLVM-MinGW（MSVC 已移除）
+- **构建工具**: CMake 3.20 或更高版本
 - **架构支持**: x86 (Win32), x64, ARM64
 
 ### 安装步骤 | Installation Steps
 
-#### 1. 安装 Visual Studio 2022
+#### 1. 安装 MinGW 工具链
 
-下载并安装 [Visual Studio 2022](https://visualstudio.microsoft.com/)，确保安装以下组件：
-- 使用 C++ 的桌面开发 (Desktop development with C++)
-- CMake tools for Visual Studio
+安装 [MSYS2](https://www.msys2.org/) 的 MinGW-w64 工具链，或使用 LLVM-MinGW。将编译器 bin 目录加入 `PATH`。
 
 #### 2. 安装 CMake
 
-下载并安装 [CMake](https://cmake.org/download/)，或使用 Visual Studio 内置的 CMake。
+下载并安装 [CMake](https://cmake.org/download/)，或使用 MSYS2 提供的 CMake。
 
 #### 3. 克隆项目 | Clone the Repository
 
@@ -50,22 +48,23 @@ cd NetLeaf
 
 ```powershell
 # 构建所有架构 (x86, x64, ARM64)
-.\build_all.bat all
+.\build_all-Clang.bat all
 
 # 或构建单个架构
-.\build_all.bat x64     # x64
-.\build_all.bat x86     # x86 (Win32)
-.\build_all.bat arm64   # ARM64
+.\build_all-Clang.bat x64
+.\build_all-Clang.bat x86
+.\build_all-Clang.bat arm64
 ```
 
 **方式二：手动 CMake**
 
 ```powershell
-# x64
-mkdir build_x64
-cd build_x64
-cmake .. -G "Visual Studio 17 2022" -A x64
-cmake --build . --config Release
+cmake -B build -G "MinGW Makefiles" ^
+    -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang.exe ^
+    -DCMAKE_MAKE_PROGRAM=C:\msys64\mingw64\bin\make.exe ^
+    -DBUILD_TESTS=ON
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure
 ```
 
 ---
@@ -76,8 +75,9 @@ cmake --build . --config Release
 
 - **操作系统**: Ubuntu 20.04+, Debian 11+, CentOS 8+, 或其他现代 Linux 发行版
 - **编译器**: GCC 8+ 或 Clang 10+
-- **构建工具**: CMake 3.15+, Make
-- **架构支持**: x64, ARM64 (计划中)
+- **构建工具**: CMake 3.20+, Make
+- **C 库**: glibc（默认）或 musl libc
+- **架构支持**: x64, ARM64 等
 
 ### 安装步骤 | Installation Steps
 
@@ -87,6 +87,8 @@ cmake --build . --config Release
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake git
+# 可选：musl 构建工具
+sudo apt install -y musl-tools
 ```
 
 **CentOS/RHEL:**
@@ -103,21 +105,31 @@ cd NetLeaf
 
 #### 3. 构建项目 | Build the Project
 
-**方式一：使用 Shell 脚本 (推荐)**
+**方式一：使用 Shell 脚本**
 
 ```bash
 chmod +x build_all.sh
 ./build_all.sh
 ```
 
-**方式二：手动 CMake**
+**方式二：手动 CMake（glibc）**
 
 ```bash
-mkdir build_linux
-cd build_linux
-cmake ..
-make -j$(nproc)
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
 ```
+
+**方式三：手动 CMake（musl）**
+
+```bash
+cmake -B build-musl -DCMAKE_C_COMPILER=musl-gcc \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+cmake --build build-musl -j
+ctest --test-dir build-musl --output-on-failure
+```
+
+在 Linux ARM64 非 glibc 环境下，CMake 会自动检测并添加 `-mno-outline-atomics`，用于避免 Ubuntu `musl-gcc` 链接 glibc 目标 `libgcc` 时的 `__getauxval` 依赖，无需手工传参。
 
 **使用 WSL (Windows Subsystem for Linux):**
 

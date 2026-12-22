@@ -14,7 +14,7 @@ NetLeaf支持Windows和Linux平台，以及多种CPU架构(已验证)：
 | Linux | amd64 | ✅ |
 | Linux | i386 | ✅ |
 | Linux | ARM | ✅ |
-| Linux | ARM64 | ✅ |
+| Linux | ARM64（glibc / musl） | ✅ |
 | Linux | RISC-V 64 | ✅ |
 | Linux | PowerPC 64 LE | ✅ |
 | Linux | MIPS | ✅ |
@@ -22,7 +22,7 @@ NetLeaf支持Windows和Linux平台，以及多种CPU架构(已验证)：
 
 ### 2. 协议支持
 
-- **HTTP/1.1**: 完整支持
+- **HTTP/1.1**: 完整支持（含单一 chunked 请求体；拒绝 CL+TE 冲突，具体限制见 README/CHANGELOG）
 - **HTTP/2**: 多路复用、头部压缩
 - **HTTP/3 (QUIC)**: 已拆分为独立 `quic` 扩展（`BUILD_QUIC=ON`），开发暂缓
 - **WebSocket**: 实时双向通信
@@ -709,6 +709,14 @@ option(BUILD_TLS   "Build TLS/SSL extension for MQTT" ON)
 ```
 
 **平台**: Windows/Linux/macOS
+
+
+### Linux 热路径与 libc 兼容
+
+- Linux 支持 **glibc** 与 **musl libc**；Ubuntu/Debian 可安装 `musl-tools` 后用 `musl-gcc` 配置构建
+- Linux ARM64 musl 构建由 CMake 自动处理 `libgcc` 的 `__getauxval` 工具链差异（`-mno-outline-atomics`）
+- Linux accept 路径使用 `accept4` 合并模式设置；`close()` 自动摘除 epoll，不再重复调用 `epoll_ctl(DEL)`
+- legacy 客户端 fd 使用水平触发单次读，减少读空后的 `EAGAIN` 系统调用；keep-alive 每请求减少一次读空 `read`
 
 ---
 
