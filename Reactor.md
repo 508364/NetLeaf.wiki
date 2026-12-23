@@ -159,14 +159,15 @@ nl_reactor_destroy(r);
 
 ## 已接入事件层的模块
 
-### 明文 HTTP/1.1 服务端（Linux）
+### 明文 HTTP/1.1、h2c 与 H2 WebSocket 服务端（Linux）
 
-明文 `nl_http_server`（未启用 `enable_http2`、未挂载 TLS）在 Linux 上的监听 fd 与每个连接都注册到 reactor：accept、读写与 HTTP/1.1 协议推进都在 owner 线程回调中完成，不再为每个连接创建线程。
+明文 `nl_http_server`（未挂载 TLS）在 Linux 上的监听 fd 与每个连接都注册到 reactor：accept、读写与协议推进都在 owner 线程回调中完成，不再为每个连接创建线程。按监听配置选择 H1 或 H2 增量状态机：
 
-- 协议推进使用增量连接状态机 `nl_http_h1_conn_*`（见 `netleaf_http_internal.h`）：调用方 `feed` 已收到的字节，再从输出缓冲 `output/consume` 写回 socket，内部不调用阻塞 recv/send。keep-alive、400/413/431/414、`Expect: 100-continue`、H1 WS 升级与文件响应行为与阻塞版一致。
-- 同端口 H1 WebSocket：升级后输入交给 core WS 会话增量拆帧，回调内推送进入同一输出队列。
+- `enable_http2 = 0`（HTTP/1.1，同端口 H1 WebSocket）：使用增量连接状态机 `nl_http_h1_conn_*`（见 `netleaf_http_internal.h`）。调用方 `feed` 已收到的字节，再从输出缓冲 `output/consume` 写回 socket，内部不调用阻塞 recv/send。keep-alive、400/413/431/414、`Expect: 100-continue`、H1 WS 升级与文件响应行为与阻塞版一致；文件响应仅在待发水位低于 64KB 时续读一块。
+- `enable_http2 = 1`（h2c，同端口 RFC 8441 H2 WebSocket）：使用增量连接状态机 `nl_http_h2_conn_*`。调用方 `feed` 已收到的字节（可任意分片），preface 校验后发送服务端 SETTINGS，再按帧头拆包调用既有 `h2_process_frame`；协议输出进入输出缓冲，由调用方写回 socket。Extended CONNECT 与 H2 WS 沿用既有逐流发送队列与窗口流控。
+- 两种状态机的输出队列上限均为 16MB 作背压保护；同端口 H1/H2 由 `enable_http2` 在启动前决定，不能混用。
 - 注意：handler 在 owner 线程执行，长时间阻塞的 handler 会阻塞该监听上其余连接；需要慢处理时应自行卸载到其他线程再 `nl_reactor_post` 回来。
-- 尚未迁移：TLS（HTTPS/WSS）与 h2c 仍走每连接线程，因为 TLS 传输适配表目前是阻塞式 recv/send 回调，h2c 的 H2 会话循环也是阻塞读取；macOS/Windows 的明文 HTTP 服务端同样仍是每连接线程。
+- 尚未迁移：TLS（HTTPS/WSS）仍走每连接线程，因为 TLS 传输适配表目前是阻塞式 recv/send 回调；macOS/Windows 的明文 HTTP 服务端同样仍是每连接线程。
 
 ## 后续方向
 
