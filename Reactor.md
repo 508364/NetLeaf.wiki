@@ -167,7 +167,14 @@ nl_reactor_destroy(r);
 - `enable_http2 = 1`（h2c，同端口 RFC 8441 H2 WebSocket）：使用增量连接状态机 `nl_http_h2_conn_*`。调用方 `feed` 已收到的字节（可任意分片），preface 校验后发送服务端 SETTINGS，再按帧头拆包调用既有 `h2_process_frame`；协议输出进入输出缓冲，由调用方写回 socket。Extended CONNECT 与 H2 WS 沿用既有逐流发送队列与窗口流控。
 - 两种状态机的输出队列上限均为 16MB 作背压保护；同端口 H1/H2 由 `enable_http2` 在启动前决定，不能混用。
 - 注意：handler 在 owner 线程执行，长时间阻塞的 handler 会阻塞该监听上其余连接；需要慢处理时应自行卸载到其他线程再 `nl_reactor_post` 回来。
-- 尚未迁移：TLS（HTTPS/WSS）仍走每连接线程，因为 TLS 传输适配表目前是阻塞式 recv/send 回调；macOS/Windows 的明文 HTTP 服务端同样仍是每连接线程。
+
+### HTTPS / WSS 服务端（Linux，需显式开启）
+
+当 TLS 传输操作表（`nl_http_tls_ops_t`）提供可选的非阻塞回调 `start_nb / handshake_nb / alpn_nb / recv_nb / send_nb / close_nb` 时（`netleaf_https` 扩展已实现），Linux 上的 `nl_https_server` 也可走 reactor 事件路径：accept 后 `start_nb` 建 TLS 会话，事件回调推进握手并按 `WANT_READ/WANT_WRITE` 切换读写关注，握手完成后按 ALPN 选 H1 或 H2 增量状态机，收发经 `recv_nb/send_nb`。
+
+- 开启方式：设置环境变量 `NETLEAF_HTTP_EVENT_TLS=1`（非空且不以 `0` 开头）后再启动服务端。
+- 默认关闭：事件路径下同步 handler 在 owner 线程执行，长时间阻塞的 handler 会阻塞该监听上其余连接（例如慢响应的 HTTPS 上游）。在业务 handler 异步化之前，默认仍走原每连接线程路径以保持并发语义兼容。
+- 尚未迁移：macOS/Windows 的明文 HTTP 服务端与 TLS 路径仍为每连接线程；Linux 默认（未设置环境变量时）的 HTTPS/WSS 也仍为每连接线程。
 
 ## 后续方向
 
