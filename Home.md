@@ -11,6 +11,7 @@
 - [示例代码](Examples.md)
 - [问题排查](Troubleshooting.md)
 - [扩展库开发](Extension.md) - 第三方扩展库开发指南
+- [Reactor 与无锁队列](Reactor.md) - 事件层基础设施（`nl_reactor` / `nl_mpmc_ring`）
 
 ## 附加模块
 

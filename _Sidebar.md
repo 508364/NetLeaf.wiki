@@ -10,6 +10,7 @@
 ## 开发参考 | Development
 
 - [API参考](API-Reference)
+- [Reactor 与无锁队列](Reactor) - 事件层基础设施（`nl_reactor` / `nl_mpmc_ring`）
 - [示例代码](Examples)
 - [问题排查](Troubleshooting)
 - [贡献指南](Contributing)
