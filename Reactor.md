@@ -157,13 +157,23 @@ nl_reactor_destroy(r);
 
 ---
 
+## 已接入事件层的模块
+
+### 明文 HTTP/1.1 服务端（Linux）
+
+明文 `nl_http_server`（未启用 `enable_http2`、未挂载 TLS）在 Linux 上的监听 fd 与每个连接都注册到 reactor：accept、读写与 HTTP/1.1 协议推进都在 owner 线程回调中完成，不再为每个连接创建线程。
+
+- 协议推进使用增量连接状态机 `nl_http_h1_conn_*`（见 `netleaf_http_internal.h`）：调用方 `feed` 已收到的字节，再从输出缓冲 `output/consume` 写回 socket，内部不调用阻塞 recv/send。keep-alive、400/413/431/414、`Expect: 100-continue`、H1 WS 升级与文件响应行为与阻塞版一致。
+- 同端口 H1 WebSocket：升级后输入交给 core WS 会话增量拆帧，回调内推送进入同一输出队列。
+- 注意：handler 在 owner 线程执行，长时间阻塞的 handler 会阻塞该监听上其余连接；需要慢处理时应自行卸载到其他线程再 `nl_reactor_post` 回来。
+- 尚未迁移：TLS（HTTPS/WSS）与 h2c 仍走每连接线程，因为 TLS 传输适配表目前是阻塞式 recv/send 回调，h2c 的 H2 会话循环也是阻塞读取；macOS/Windows 的明文 HTTP 服务端同样仍是每连接线程。
+
 ## 后续方向
 
-事件层是为后续改造准备的地基，规划中的迁移顺序为：
+1. 把 TLS 传输适配改为非阻塞握手/读写，并把 h2c 的 H2 帧读取改为增量状态机，使 HTTPS/WSS/H2 也能跑在事件线程上。
+2. 迁移 macOS 与 Windows 的明文 HTTP/1.1 服务端到同一状态机 + reactor 后端。
+3. Web 引擎的非阻塞上游建立、TLS/H2 隧道状态机与迁移队列无锁化。
+4. MQTT / IPC / LinkAgg / 懒加载的事件化与无锁队列。
+5. 日志系统的无锁 MPSC 环与同步客户端封装。
 
-1. core HTTP/HTTPS/WS/H2 服务端去掉每连接阻塞线程，改为 reactor + 增量解析 + 非阻塞 TLS。
-2. Web 引擎的非阻塞上游建立、TLS/H2 隧道状态机与迁移队列无锁化。
-3. MQTT / IPC / LinkAgg / 懒加载的事件化与无锁队列。
-4. 日志系统的无锁 MPSC 环与同步客户端封装。
-
-每一阶段都会单独给出测试结果与文档更新。
+每一步都会单独给出测试结果与文档更新。
